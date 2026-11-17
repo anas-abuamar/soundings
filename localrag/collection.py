@@ -41,6 +41,18 @@ user's own files.
 came closest. Never answer from your own knowledge and never guess.
 - Be brief: a few sentences or a short list."""
 
+CONDENSE_PROMPT = """Rewrite the user's last message as one standalone question that someone could understand \
+without seeing the conversation. Keep every name, place, number, year and unit it depends on. Reply with the \
+question only."""
+FOLLOW_UP = re.compile(r"^(and|but|also|so|then|what about|how about|same|compare)\b|\b(it|its|they|them|their|"
+                       r"those|these|he|she|his|her|there|that one|the same|instead|previous|above|earlier)\b", re.I)
+
+
+def is_follow_up(question):
+    """Whether a question probably leans on the conversation ("and in 2019?", "what about Hancock?")."""
+    return len(re.findall(r"\w+", question)) <= 3 or bool(FOLLOW_UP.search(question))
+
+
 _locks = {}
 _matrices = {}  # index path -> (version, chunk ids, normalised vectors)
 
@@ -557,7 +569,16 @@ class Collection:
             raise ModelError(f"No chat model is on this computer yet. Download one in the app, or run: ollama pull {best}")
         return best if best in chat else chat[0]
 
-    def ask(self, question, model=None, k=None, mode="auto"):
+    def condense(self, question, history, chat):
+        """A follow-up rewritten as a standalone question, using the last few (question, answer) pairs."""
+        convo = "\n".join(f"User: {q}\nAssistant: {' '.join(a.split())[:400]}" for q, a in history)
+        messages = [{"role": "system", "content": CONDENSE_PROMPT},
+                    {"role": "user", "content": f"Conversation:\n{convo}\n\nLast message: {question}"}]
+        out = "".join(self.models().chat(chat, messages, temperature=0, max_tokens=80)).strip()
+        out = out.splitlines()[0].strip().strip('"').strip() if out else ""
+        return out if 3 <= len(out) <= 400 else question
+
+    def ask(self, question, model=None, k=None, mode="auto", history=None):
         """Answer a question, yielding events as it goes (the app streams them; answer() joins them):
             {"stage": ...}                       what is happening now
             {"route": "documents" | "tables"}    where the answer will come from
@@ -567,7 +588,9 @@ class Collection:
             {"note": ...}                        for example why it switched from tables to documents
             {"text": ...}                        a piece of the answer
         mode "auto" uses SQL for how-much / how-many / trend questions when search finds table passages, and
-        documents otherwise; "documents" and "tables" force one route."""
+        documents otherwise; "documents" and "tables" force one route.
+        history: earlier (question, answer) pairs of the same chat. A follow-up is first rewritten into a standalone
+        question, which is announced as {"searched": ...} and used for search, SQL and the answer."""
         if mode not in ("auto", "documents", "tables"):
             raise CollectionError("mode must be auto, documents or tables.")
         chat = self.chat_model(model)
@@ -575,6 +598,12 @@ class Collection:
         if mode == "tables" and not tables:
             raise CollectionError("This collection has no tables to query. Add CSV, Excel, Parquet, SQLite or DuckDB "
                                   "files and update the index.")
+        if history and is_follow_up(question):
+            yield {"stage": "Reading the conversation"}
+            standalone = self.condense(question, history, chat)
+            if standalone.strip().lower() != question.strip().lower():
+                question = standalone
+                yield {"searched": question}
         yield {"stage": "Searching your files"}
         hits = [] if mode == "tables" else self.search(question, k)
         table_keys = {t["key"] for t in tables}

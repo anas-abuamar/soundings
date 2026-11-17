@@ -381,3 +381,80 @@ def test_extract_sql_and_routing_cues():
     assert sqlmode.looks_numeric("Which 3 datasets have the most series?")
     assert sqlmode.looks_numeric("storms with winds above 100")
     assert not sqlmode.looks_numeric("What did Steneck et al. predict?")
+
+
+# -- chats and follow-up questions -----------------------------------------------------------------------------
+def test_chat_store_keeps_titles_history_and_order(home):
+    from localrag.chats import ChatStore
+
+    store = ChatStore()
+    a, b = store.create("lab"), store.create("lab")
+    store.add(a, "user", "When did Maine lobster landings peak, and what drove the rise after 2000?")
+    store.add(a, "assistant", "In 2016 [1].", {"route": "documents"})
+    store.add(a, "user", "and the value?")
+    store.add(a, "assistant", "", {"error": "Ollama stopped"})
+    chat = store.get(a)
+    assert chat["title"].startswith("When did Maine lobster landings peak") and chat["title"].endswith("...")
+    assert [m["role"] for m in chat["messages"]] == ["user", "assistant", "user", "assistant"]
+    assert store.history(a) == [("When did Maine lobster landings peak, and what drove the rise after 2000?",
+                                 "In 2016 [1].")]  # failed answers are left out
+    assert store.list()[0]["id"] == a  # most recently updated first
+    store.delete(b)
+    assert [c["id"] for c in store.list()] == [a]
+    with pytest.raises(CollectionError):
+        store.get(b)
+
+
+def test_follow_ups_are_rewritten_before_searching(home, monkeypatch):
+    import io
+
+    c = Collection.create("f")
+    c.add_file("notes.txt", io.BytesIO(b"Lobster landed value in 2016 was 540 million dollars."), 53)
+    c.update()
+    seen = []
+
+    def chat(self, model, messages, **kw):
+        seen.append(messages)
+        if messages[0]["content"].startswith("Rewrite the user's last message"):
+            return iter(["What was the lobster landed value in 2016?"])
+        return iter(["540 million dollars [1]."])
+    monkeypatch.setattr(Models, "chat", chat)
+    events = list(c.ask("and the value?", history=[("When did landings peak?", "In 2016 [1].")]))
+    assert {"searched": "What was the lobster landed value in 2016?"} in events
+    assert seen[-1][1]["content"].endswith("Question: What was the lobster landed value in 2016?")
+    assert "When did landings peak?" in seen[0][1]["content"]  # the conversation was shown to the rewriter
+    seen.clear()
+    list(c.ask("What was the lobster landed value in 2016?", history=[("When did landings peak?", "In 2016.")]))
+    assert len(seen) == 1  # a standalone question is not rewritten
+
+
+def test_chat_api_streams_and_saves_the_answer(home):
+    import io
+    from http.server import ThreadingHTTPServer
+
+    from localrag import app
+
+    c = Collection.create("api")
+    c.add_file("notes.txt", io.BytesIO(b"Herring bait prices doubled."), 28)
+    c.update()
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), app.Handler)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{httpd.server_address[1]}"
+
+    def post(path, body):
+        req = urllib.request.Request(base + path, json.dumps(body).encode(),
+                                     {"X-Token": app.TOKEN, "Content-Type": "application/json"})
+        return urllib.request.urlopen(req)
+
+    try:
+        chat_id = json.load(post("/api/chats", {"collection": "api"}))["id"]
+        lines = [json.loads(x) for x in post(f"/api/chats/{chat_id}/ask", {"question": "What happened to bait?"})]
+        assert lines[-1]["done"] and any("sources" in x for x in lines)
+        req = urllib.request.Request(f"{base}/api/chats/{chat_id}", headers={"X-Token": app.TOKEN})
+        saved = json.load(urllib.request.urlopen(req))
+        assert saved["title"] == "What happened to bait?" and saved["collection"] == "api"
+        answer = saved["messages"][1]
+        assert answer["content"] == "Answer from gemma4:e2b [1]." and answer["meta"]["route"] == "documents"
+        assert answer["meta"]["sources"][0]["file"] == "notes.txt"
+    finally:
+        httpd.shutdown()

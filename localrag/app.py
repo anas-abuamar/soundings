@@ -13,6 +13,7 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from .chats import ChatStore
 from .collection import DEFAULTS, Collection, CollectionError
 from .models import ModelError, Models, is_embed_model, ram_gb, recommended_chat_model
 
@@ -100,6 +101,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(status())
             if parts == ["api", "collections"]:
                 return self.send_json([summary(c) for c in Collection.all()])
+            if parts == ["api", "chats"]:
+                return self.send_json(ChatStore().list())
+            if len(parts) == 3 and parts[:2] == ["api", "chats"]:
+                return self.send_json(ChatStore().get(parts[2]))
             if len(parts) == 3 and parts[:2] == ["api", "c"]:
                 c = Collection.open(parts[2])
                 job = {k: v for k, v in JOBS.get(c.name, {}).items() if k != "stop"}
@@ -131,6 +136,13 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json({"ok": True})
             if len(parts) == 4 and parts[:2] == ["api", "c"]:
                 return self.collection_action(Collection.open(parts[2]), parts[3], query)
+            if parts == ["api", "chats"]:
+                name = self.body_json().get("collection") or ""
+                if name:
+                    Collection.open(name)  # must exist
+                return self.send_json({"id": ChatStore().create(name)})
+            if len(parts) == 4 and parts[:2] == ["api", "chats"]:
+                return self.chat_action(ChatStore(), parts[2], parts[3], self.body_json())
             self.send_json({"error": "not found"}, 404)
         except (CollectionError, ModelError) as e:
             self.send_json({"error": str(e)}, 400)
@@ -143,8 +155,6 @@ class Handler(BaseHTTPRequestHandler):
         if action == "upload":
             name = c.add_file(query.get("filename", [""])[0], self.rfile, int(self.headers.get("Content-Length") or 0))
             return self.send_json({"added": name})
-        if action == "ask":
-            return self.ask(c, self.body_json())
         data = self.body_json()
         if action == "update":
             if not running:
@@ -175,12 +185,39 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json({"error": "not found"}, 404)
         self.send_json({"ok": True})
 
-    def ask(self, c, data):
-        """Stream the events of Collection.ask as newline-delimited JSON, then {"done": true}."""
+    def chat_action(self, store, chat_id, action, data):
+        if action == "ask":
+            return self.ask(store, chat_id, data)
+        if action == "rename":
+            store.update(chat_id, title=" ".join(str(data.get("title", "")).split())[:120])
+        elif action == "collection":
+            Collection.open(data.get("collection", ""))
+            store.update(chat_id, collection=data["collection"])
+        elif action == "delete":
+            store.delete(chat_id)
+        else:
+            return self.send_json({"error": "not found"}, 404)
+        self.send_json({"ok": True})
+
+    def ask(self, store, chat_id, data):
+        """Answer in a chat: stream the events of Collection.ask as newline-delimited JSON, then {"done": true},
+        and save the question and the answer (with its sources or SQL) to the chat as they finish. If the page
+        stops reading (the Stop button), the model is stopped and the partial answer is saved as stopped."""
         question = (data.get("question") or "").strip()
         if not question:
             raise CollectionError("Type a question first.")
-        events = c.ask(question, model=data.get("model") or None, mode=data.get("mode") or "auto")
+        chat = store.get(chat_id)
+        name = data.get("collection") or chat["collection"]
+        if not name:
+            raise CollectionError("Pick a collection to ask about: type # in the message box.")
+        c = Collection.open(name)
+        if name != chat["collection"]:
+            store.update(chat_id, collection=name)
+        mode = data.get("mode") or "auto"
+        model = c.chat_model(data.get("model") or None)
+        history = store.history(chat_id)
+        store.add(chat_id, "user", question, {"collection": name})
+        events = c.ask(question, model=model, mode=mode, history=history)
         self.send_response(200)
         self.send_header("Content-Type", "application/x-ndjson")
         self.send_header("Cache-Control", "no-store")
@@ -190,17 +227,35 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write((json.dumps(obj) + "\n").encode())
             self.wfile.flush()
 
+        text, meta, stopped = [], {"collection": name, "mode": mode, "model": model}, False
         try:
             for event in events:
+                if "text" in event:
+                    text.append(event["text"])
+                elif "sql" in event:
+                    meta["sql"] = event
+                elif "note" in event:
+                    meta.setdefault("notes", []).append(event["note"])
+                else:
+                    meta.update({k: v for k, v in event.items() if k in ("route", "sources", "tables", "searched")})
                 line(event)
-            line({"done": True})
         except (BrokenPipeError, ConnectionResetError):
-            pass  # the page was closed
+            stopped = True
         except (CollectionError, ModelError) as e:
-            line({"error": str(e)})
+            meta["error"] = str(e)
         except Exception as e:
             traceback.print_exc()
-            line({"error": f"Unexpected error: {e}"})
+            meta["error"] = f"Unexpected error: {e}"
+        finally:
+            events.close()  # also closes the model's stream, so Ollama stops generating
+            if stopped:
+                meta["stopped"] = True
+            message_id = store.add(chat_id, "assistant", "".join(text), meta)
+        if not stopped:
+            try:
+                line({"error": meta["error"]} if "error" in meta else {"done": True, "message_id": message_id})
+            except (BrokenPipeError, ConnectionResetError):
+                pass
 
 
 def summary(c):

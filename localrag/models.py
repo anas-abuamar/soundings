@@ -147,11 +147,14 @@ class Models:
         out = self._json("/v1/embeddings", {"model": model, "input": texts}, timeout=900)
         return [d["embedding"] for d in sorted(out["data"], key=lambda d: d["index"])]
 
-    def chat(self, model, messages, num_ctx=8192, temperature=0.1):
+    def chat(self, model, messages, num_ctx=8192, temperature=0.1, max_tokens=None):
         """Stream the reply as text pieces."""
         if self.server == "ollama":
+            options = {"num_ctx": num_ctx, "temperature": temperature}
+            if max_tokens:
+                options["num_predict"] = max_tokens
             body = {"model": model, "messages": messages, "stream": True, "think": False, "keep_alive": "30m",
-                    "options": {"num_ctx": num_ctx, "temperature": temperature}}
+                    "options": options}
             try:
                 r = self._request("/api/chat", body, timeout=1800)
             except ModelError as e:  # a model without a thinking switch can refuse "think"
@@ -168,7 +171,8 @@ class Models:
                     if piece:
                         yield piece
             return
-        body = {"model": model, "messages": messages, "stream": True, "temperature": temperature}
+        body = {"model": model, "messages": messages, "stream": True, "temperature": temperature,
+                **({"max_tokens": max_tokens} if max_tokens else {})}
         with self._request("/v1/chat/completions", body, timeout=1800) as r:
             for raw in r:
                 line = raw.decode().strip()
