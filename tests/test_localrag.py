@@ -1,0 +1,383 @@
+"""Offline tests: a fake model server stands in for Ollama, so these run anywhere in a few seconds.
+Run: uv run pytest -q"""
+import hashlib
+import json
+import sqlite3
+import threading
+import urllib.error
+import urllib.request
+import zipfile
+
+import duckdb
+import numpy as np
+import pytest
+from openpyxl import Workbook
+
+from localrag import collection as coll_mod
+from localrag import readers
+from localrag import sql as sqlmode
+from localrag.collection import Collection, CollectionError
+from localrag.models import Models
+
+
+def fake_embed(self, model, texts):
+    """Bag of words hashed into 256 numbers: texts sharing words point the same way."""
+    out = []
+    for t in texts:
+        v = np.zeros(256)
+        for w in t.lower().replace("|", " ").split():
+            v[int(hashlib.md5(w.strip(".,;:()").encode()).hexdigest(), 16) % 256] += 1
+        out.append(list(v))
+    return out
+
+
+@pytest.fixture
+def home(tmp_path, monkeypatch):
+    monkeypatch.setattr(coll_mod, "HOME", tmp_path / "collections")
+    monkeypatch.setattr(Models, "embed", fake_embed)
+    monkeypatch.setattr(Models, "installed", lambda self: ["embeddinggemma:latest", "gemma4:e2b"])
+    monkeypatch.setattr(Models, "chat", lambda self, model, messages, **kw: iter(["Answer from ", model, " [1]."]))
+    return tmp_path
+
+
+def make_pdf(path, pages):
+    """A minimal valid PDF with one line of text per page."""
+    objs = ["<< /Type /Catalog /Pages 2 0 R >>", None, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]
+    kids = []
+    for text in pages:
+        stream = f"BT /F1 12 Tf 72 720 Td ({text}) Tj ET".encode()
+        objs.append(f"<< /Length {len(stream)} >>\nstream\n{stream.decode()}\nendstream")
+        objs.append(f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents {len(objs)} 0 R "
+                    f"/Resources << /Font << /F1 3 0 R >> >> >>")
+        kids.append(f"{len(objs)} 0 R")
+    objs[1] = f"<< /Type /Pages /Kids [{' '.join(kids)}] /Count {len(kids)} >>"
+    out, offsets = b"%PDF-1.4\n", []
+    for i, o in enumerate(objs, 1):
+        offsets.append(len(out))
+        out += f"{i} 0 obj\n{o}\nendobj\n".encode()
+    xref = len(out)
+    out += f"xref\n0 {len(objs) + 1}\n0000000000 65535 f \n".encode()
+    out += b"".join(f"{o:010d} 00000 n \n".encode() for o in offsets)
+    out += f"trailer\n<< /Size {len(objs) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode()
+    path.write_bytes(out)
+
+
+def make_docx(path, paragraphs):
+    w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+    body = "".join(f"<w:p><w:r><w:t>{p}</w:t></w:r></w:p>" for p in paragraphs)
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr("word/document.xml", f'<w:document xmlns:w="{w}"><w:body>{body}</w:body></w:document>')
+
+
+def make_pptx(path, slides):
+    a = "http://schemas.openxmlformats.org/drawingml/2006/main"
+    with zipfile.ZipFile(path, "w") as z:
+        for i, text in enumerate(slides, 1):
+            z.writestr(f"ppt/slides/slide{i}.xml", f'<p:sld xmlns:p="x" xmlns:a="{a}"><a:p><a:r><a:t>{text}</a:t>'
+                                                   f'</a:r></a:p></p:sld>')
+
+
+# -- readers ----------------------------------------------------------------------------------------------------
+def test_split_keeps_everything_and_respects_size():
+    text = " ".join(f"Sentence number {i} is about lobsters in the Gulf of Maine." for i in range(200))
+    chunks = readers.split(text, size=500, overlap=80)
+    assert len(chunks) > 5 and all(len(c) <= 600 for c in chunks)
+    assert "Sentence number 199" in chunks[-1] and "Sentence number 0 " in chunks[0]
+
+
+def test_split_joins_pdf_hyphenation():
+    assert readers.split("lob-\nster landings") == ["lobster landings"]
+
+
+def test_document_readers(tmp_path):
+    make_pdf(tmp_path / "a.pdf", ["Landings rose in 2016", "Warming continued"])
+    make_docx(tmp_path / "b.docx", ["Gilded trap paper", "Second paragraph"])
+    make_pptx(tmp_path / "c.pptx", ["Slide one text", "Slide two text"])
+    (tmp_path / "d.html").write_text("<html><script>var x=1</script><p>Bait costs</p><p>Fuel costs</p></html>")
+    pdf, notes = readers.read(tmp_path / "a.pdf", 100)
+    assert [p.where for p in pdf] == ["page 1", "page 2"] and "2016" in pdf[0].text
+    assert notes  # so little text per page looks like a scan, and the user is told
+    assert "Second paragraph" in readers.read(tmp_path / "b.docx", 100)[0][0].text
+    assert [p.where for p in readers.read(tmp_path / "c.pptx", 100)[0]] == ["slide 1", "slide 2"]
+    html = readers.read(tmp_path / "d.html", 100)[0][0].text
+    assert "Bait costs" in html and "var x" not in html
+
+
+def test_table_readers(tmp_path):
+    (tmp_path / "t.csv").write_text("year,landings_mlbs\n2015,122.7\n2016,132.6\n")
+    wb = Workbook()
+    wb.active.append(["port", "boats"])
+    wb.active.append(["Stonington", 300])
+    wb.save(tmp_path / "t.xlsx")
+    con = sqlite3.connect(tmp_path / "t.db")
+    con.execute("CREATE TABLE prices(year INT, usd REAL)")
+    con.execute("INSERT INTO prices VALUES (2020, 3.45)")
+    con.commit()
+    con.close()
+    dcon = duckdb.connect(str(tmp_path / "t.duckdb"))
+    dcon.execute("CREATE TABLE sst AS SELECT 2020 AS year, 12.1 AS deg_c")
+    dcon.execute(f"COPY sst TO '{tmp_path / 't.parquet'}' (FORMAT parquet)")
+    dcon.close()
+    csv = readers.read(tmp_path / "t.csv", 100)[0]
+    assert any("year: 2016; landings_mlbs: 132.6" in p.text for p in csv) and all(p.ready for p in csv)
+    assert "Stonington" in " ".join(p.text for p in readers.read(tmp_path / "t.xlsx", 100)[0])
+    assert readers.supported(tmp_path / "t.db")
+    assert "usd: 3.45" in " ".join(p.text for p in readers.read(tmp_path / "t.db", 100)[0])
+    assert "deg_c: 12.1" in " ".join(p.text for p in readers.read(tmp_path / "t.duckdb", 100)[0])
+    assert "deg_c: 12.1" in " ".join(p.text for p in readers.read(tmp_path / "t.parquet", 100)[0])
+
+
+def test_big_table_is_sampled_not_embedded(tmp_path):
+    (tmp_path / "big.csv").write_text("i,v\n" + "\n".join(f"{i},{i * 2}" for i in range(500)))
+    pieces, notes = readers.read(tmp_path / "big.csv", max_rows=100)
+    assert len(pieces) == 1 and "500 rows" in pieces[0].text and "first 30 rows" in notes[0]
+
+
+def test_not_a_sqlite_db_is_skipped(tmp_path):
+    (tmp_path / "x.db").write_bytes(b"not sqlite")
+    assert not readers.supported(tmp_path / "x.db")
+
+
+# -- collections ------------------------------------------------------------------------------------------------
+def test_update_search_ask_and_incremental(home, tmp_path):
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    make_pdf(docs / "paper.pdf", ["Lobster landings peaked in 2016 at 132 million pounds"])
+    (docs / "notes.md").write_text("Herring bait prices doubled after the quota cut.")
+    (docs / "skip.xyz").write_text("unsupported")
+    c = Collection.create("Lab papers")
+    c.link(docs)
+    assert c.status()["pending"] == 2
+    r = c.update()
+    assert (r["added"], r["chunks"]) == (2, 2)
+    hits = c.search("herring bait prices")
+    assert hits[0]["file"] == "notes.md"
+    events = list(c.ask("When did lobster landings peak?"))
+    sources = next(e["sources"] for e in events if "sources" in e)
+    assert sources[0]["where"] == "page 1"
+    assert "".join(e.get("text", "") for e in events) == "Answer from gemma4:e2b [1]."
+    # nothing changed: nothing re-read
+    assert c.update()["unchanged"] == 2
+    # a changed file is re-indexed, a deleted one is dropped
+    (docs / "notes.md").write_text("Herring bait prices tripled.")
+    (docs / "paper.pdf").unlink()
+    r = c.update()
+    assert (r["updated"], r["removed"]) == (1, 1)
+    assert [f["state"] for f in c.status()["files"]] == ["indexed"]
+
+
+def test_added_files_and_bad_inputs(home, tmp_path):
+    import io
+
+    c = Collection.create("drop")
+    data = b"Eelgrass beds shrank in Casco Bay."
+    assert c.add_file("../../evil/notes.txt", io.BytesIO(data), len(data)) == "notes.txt"
+    assert (c.files_dir / "notes.txt").read_bytes() == data
+    with pytest.raises(CollectionError):
+        c.add_file("tool.exe", io.BytesIO(b"x"), 1)
+    with pytest.raises(CollectionError):
+        c.link(tmp_path / "does-not-exist")
+    with pytest.raises(CollectionError):
+        c.link(coll_mod.HOME)
+    with pytest.raises(CollectionError):
+        Collection.create("../escape")
+    c.update()
+    assert c.search("eelgrass")[0]["key"] == "files/notes.txt"
+    c.remove_file("files/notes.txt")
+    assert c.search("eelgrass") == []
+
+
+def test_changing_embed_model_rebuilds(home, monkeypatch):
+    import io
+
+    c = Collection.create("m")
+    c.add_file("a.txt", io.BytesIO(b"alpha beta"), 10)
+    c.update()
+    c.set(embed_model="nomic-embed-text")
+    monkeypatch.setattr(Models, "installed", lambda self: ["nomic-embed-text:latest"])
+    assert c.update()["added"] == 1
+
+
+# -- the web server ---------------------------------------------------------------------------------------------
+def test_server_needs_token_and_local_host(home):
+    from http.server import ThreadingHTTPServer
+
+    from localrag import app
+
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), app.Handler)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{httpd.server_address[1]}"
+
+    def get(path, headers=None):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(base + path, headers=headers or {})) as r:
+                return r.status, r.read()
+        except urllib.error.HTTPError as e:
+            return e.code, e.read()
+
+    try:
+        status, page = get("/")
+        assert status == 200 and app.TOKEN.encode() in page
+        assert get("/api/collections")[0] == 403
+        assert get("/api/collections", {"X-Token": app.TOKEN})[0] == 200
+        assert get("/api/collections", {"X-Token": app.TOKEN, "Host": "evil.example:80"})[0] == 403
+        req = urllib.request.Request(base + "/api/collections", json.dumps({"name": "web"}).encode(),
+                                     {"X-Token": app.TOKEN, "Content-Type": "application/json"})
+        assert json.load(urllib.request.urlopen(req)) == {"name": "web"}
+    finally:
+        httpd.shutdown()
+
+
+def test_one_update_at_a_time_across_processes(home):
+    c = Collection.create("busy")
+    other = coll_mod._FileLock(c.root / ".lock")  # stands in for another process holding the lock
+    assert other.acquire()
+    try:
+        with pytest.raises(CollectionError, match="another window"):
+            c.update()
+    finally:
+        other.release()
+    assert c.update()["added"] == 0
+
+
+def test_wide_rows_are_split_and_labelled(tmp_path):
+    long = ",".join(["word " * 70] * 6)  # six columns of 350 characters, like a wide metadata table
+    (tmp_path / "w.csv").write_text(f"id,a,b,c,d,e,f\n1,s,s,s,s,s,s\n2,{long}\n3,t,t,t,t,t,t\n")
+    pieces = readers.read(tmp_path / "w.csv", 100)[0]
+    labels = [p.where for p in pieces]
+    assert labels[0] == "w, rows 1-1" and labels.count("w, row 2") >= 2 and "w, rows 3-3" in labels
+    assert all(len(p.text) < 1500 for p in pieces)
+
+
+
+# -- SQL mode ---------------------------------------------------------------------------------------------------
+@pytest.fixture
+def data_collection(home, tmp_path):
+    """A collection with one table of each kind: CSV, SQLite, Excel and DuckDB, plus a document."""
+    d = tmp_path / "data"
+    d.mkdir()
+    (d / "landings.csv").write_text("year,landings_mlbs\n2015,122.7\n2016,132.6\n")
+    con = sqlite3.connect(d / "prices.db")
+    con.execute("CREATE TABLE prices(year INT, usd REAL)")
+    con.executemany("INSERT INTO prices VALUES (?, ?)", [(2015, 4.1), (2016, 3.9)])
+    con.commit()
+    con.close()
+    wb = Workbook()
+    wb.active.title = "Boats"
+    wb.active.append(["port", "boats"])
+    wb.active.append(["Stonington", 300])
+    wb.active.append(["Vinalhaven", 180])
+    wb.save(d / "ports.xlsx")
+    dcon = duckdb.connect(str(d / "ocean.duckdb"))
+    dcon.execute("CREATE TABLE series AS SELECT * FROM (VALUES ('E03/lobster/ME/value_usd', 'lobster', 'USD')) t(series_id, species, unit)")
+    dcon.execute("CREATE TABLE observations AS SELECT * FROM (VALUES ('E03/lobster/ME/value_usd', 2016, 540414530.0)) t(series_id, year, value)")
+    dcon.close()
+    (d / "notes.md").write_text("Herring bait prices doubled after the quota cut.")
+    c = Collection.create("data")
+    c.link(d)
+    c.update()
+    return c
+
+
+def fake_sql_chat(replies):
+    """A chat model that answers SQL prompts from `replies` in turn, explains results, and cites documents."""
+    replies = list(replies)
+    seen = []
+
+    def chat(self, model, messages, **kw):
+        system = messages[0]["content"]
+        seen.append(messages)
+        if system.startswith("You write one DuckDB SQL query"):
+            return iter([replies.pop(0)])
+        if system.startswith("You answer the user's question from the result"):
+            return iter(["The result says so."])
+        return iter(["From the documents [1]."])
+    return chat, seen
+
+
+def test_tables_are_catalogued_and_queryable(data_collection):
+    c = data_collection
+    names = {t["name"]: t for t in c.tables()}
+    assert set(names) == {"landings", "prices.prices", "ports.boats", "ocean.observations", "ocean.series"}
+    assert c.status()["tables"] == 5
+    assert c.sql("SELECT sum(landings_mlbs) FROM landings")[1][0][0] == pytest.approx(255.3)
+    assert c.sql("SELECT usd FROM prices.prices WHERE year = 2016")[1] == [(3.9,)]
+    assert c.sql("SELECT boats FROM ports.boats WHERE port = 'Vinalhaven'")[1] == [(180,)]
+    assert c.sql("SELECT o.value FROM ocean.observations o JOIN ocean.series s USING (series_id) "
+                 "WHERE s.species = 'lobster'")[1] == [(540414530.0,)]
+    years = next(col for col in names["landings"]["info"]["columns"] if col["name"] == "year")
+    assert (years["min"], years["max"]) == ("2015", "2016")
+
+
+def test_sql_is_read_only_and_sandboxed(data_collection, tmp_path):
+    c = data_collection
+    for bad in [f"COPY (SELECT 1) TO '{tmp_path / 'x.csv'}'", "SELECT 1; DROP TABLE landings",
+                "CREATE TABLE x AS SELECT 1", "INSTALL sqlite"]:
+        with pytest.raises(sqlmode.SQLError, match="single SELECT"):
+            c.sql(bad)
+    (tmp_path / "secret.txt").write_text("private")
+    with pytest.raises(sqlmode.SQLError, match="disabled"):
+        c.sql(f"SELECT * FROM read_text('{tmp_path / 'secret.txt'}')")
+    with pytest.raises(sqlmode.SQLError):
+        c.sql("SELECT 1 FROM (SELECT set_config('enable_external_access', 'true', false))")
+    assert not (tmp_path / "x.csv").exists()
+
+
+def test_auto_routes_numbers_to_sql_and_shows_the_query(data_collection, monkeypatch):
+    chat, seen = fake_sql_chat(["```sql\nSELECT sum(landings_mlbs) AS total FROM landings\n```"])
+    monkeypatch.setattr(Models, "chat", chat)
+    events = list(data_collection.ask("What were the total landings_mlbs in the landings table?"))
+    assert {"route": "tables"} in events
+    result = next(e for e in events if "sql" in e)
+    assert result["columns"] == ["total"] and result["rows"][0][0] == pytest.approx(255.3)
+    assert "".join(e.get("text", "") for e in events) == "The result says so."
+    assert "landings" in seen[0][1]["content"]  # the table was described to the model
+
+
+def test_a_failed_query_gets_one_retry_with_the_error(data_collection, monkeypatch):
+    chat, seen = fake_sql_chat(["SELECT sum(nope) FROM landings", "SELECT max(year) FROM landings"])
+    monkeypatch.setattr(Models, "chat", chat)
+    events = list(data_collection.ask("Latest year in landings?", mode="tables"))
+    assert next(e for e in events if "sql" in e)["rows"] == [[2016]]
+    assert "nope" in seen[1][-1]["content"]  # DuckDB's error was passed back to the model
+
+
+def test_auto_falls_back_to_documents_when_tables_cannot_answer(data_collection, monkeypatch):
+    chat, _ = fake_sql_chat(["NO_SQL"])
+    monkeypatch.setattr(Models, "chat", chat)
+    events = list(data_collection.ask("How much did herring bait prices change in the landings data?"))
+    routes = [e["route"] for e in events if "route" in e]
+    assert routes == ["tables", "documents"] and any("note" in e for e in events)
+    assert events[-1] == {"text": "From the documents [1]."}
+
+
+def test_tables_mode_says_so_when_it_cannot_answer(data_collection, monkeypatch):
+    chat, _ = fake_sql_chat(["NO_SQL"])
+    monkeypatch.setattr(Models, "chat", chat)
+    events = list(data_collection.ask("Who wrote the notes?", mode="tables"))
+    assert events[-1]["text"].startswith("I could not answer this from the tables")
+
+
+def test_old_indexes_get_tables_without_re_embedding(data_collection, monkeypatch):
+    c = data_collection
+    with c.db() as con:  # an index made before SQL mode existed
+        con.execute("DELETE FROM sql_tables")
+        con.execute("UPDATE files SET sql_state = NULL")
+    monkeypatch.setattr(Models, "embed", lambda *a, **k: pytest.fail("nothing should be re-embedded"))
+    r = c.update()
+    assert r["added"] == r["updated"] == 0 and len(c.tables()) == 5
+
+
+def test_sql_names_follow_file_names_and_quote_keywords():
+    assert sqlmode.ident("trends_geography__me_lobster landings") == "trends_geography__me_lobster_landings"
+    assert sqlmode.ident("2016 data") == "t_2016_data"
+    assert [sqlmode.show_name(n) for n in ["year", "group", "Landed Value", "order"]] == \
+        ["year", '"group"', '"Landed Value"', '"order"']
+
+
+def test_extract_sql_and_routing_cues():
+    assert sqlmode.extract_sql("Here:\n```sql\nSELECT 1;\n```") == "SELECT 1"
+    assert sqlmode.extract_sql("NO_SQL") is None
+    assert sqlmode.looks_numeric("Which 3 datasets have the most series?")
+    assert sqlmode.looks_numeric("storms with winds above 100")
+    assert not sqlmode.looks_numeric("What did Steneck et al. predict?")

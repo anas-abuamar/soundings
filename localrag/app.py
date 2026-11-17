@@ -1,0 +1,239 @@
+"""The web app: a small server on this computer only (127.0.0.1) plus one page, web/index.html.
+
+Nothing here talks to the internet. The page talks to this server; this server talks to the model server
+(Ollama) on the same computer. Each start makes a random key that only the page knows, so other websites open
+in your browser cannot use the server.
+"""
+import json
+import secrets
+import threading
+import traceback
+import urllib.parse
+import webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+from .collection import DEFAULTS, Collection, CollectionError
+from .models import ModelError, Models, is_embed_model, ram_gb, recommended_chat_model
+
+PAGE = Path(__file__).with_name("web") / "index.html"
+TOKEN = secrets.token_urlsafe(24)
+JOBS = {}    # collection name -> index update progress
+PULLS = {}   # model name -> download progress
+
+
+def _models():
+    return Models(DEFAULTS["server"], DEFAULTS["base_url"] or None)
+
+
+def run_update(c):
+    job = JOBS[c.name] = {"state": "running", "message": "Starting", "done": 0, "total": 0, "stop": False}
+
+    def progress(message, done, total):
+        job.update(message=message, done=done, total=total)
+
+    try:
+        job["report"] = c.update(progress, stop=lambda: job["stop"])
+        job["state"] = "stopped" if job["stop"] else "done"
+    except (ModelError, CollectionError) as e:
+        job.update(state="error", message=str(e))
+    except Exception as e:
+        traceback.print_exc()
+        job.update(state="error", message=f"Unexpected error: {e}")
+
+
+def run_pull(model):
+    job = PULLS[model] = {"state": "running", "completed": 0, "total": 0, "status": "starting"}
+    try:
+        for completed, total, status in _models().pull(model):
+            job.update(completed=completed or job["completed"], total=total or job["total"], status=status)
+        job["state"] = "done"
+    except Exception as e:
+        job.update(state="error", status=str(e))
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "LocalRAG"
+
+    def log_message(self, fmt, *args):  # keep the terminal quiet
+        pass
+
+    # -- helpers ------------------------------------------------------------------------------------------------
+    def send_json(self, obj, status=200):
+        body = json.dumps(obj).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def body_json(self):
+        n = int(self.headers.get("Content-Length") or 0)
+        return json.loads(self.rfile.read(n) or b"{}") if n else {}
+
+    def allowed(self):
+        port = self.server.server_address[1]
+        if self.headers.get("Host") not in (f"127.0.0.1:{port}", f"localhost:{port}"):
+            return False
+        return self.path in ("/", "/index.html") or secrets.compare_digest(self.headers.get("X-Token", ""), TOKEN)
+
+    def route(self):
+        parsed = urllib.parse.urlparse(self.path)
+        parts = [urllib.parse.unquote(p) for p in parsed.path.strip("/").split("/") if p]
+        return parts, urllib.parse.parse_qs(parsed.query)
+
+    # -- GET ----------------------------------------------------------------------------------------------------
+    def do_GET(self):
+        if not self.allowed():
+            return self.send_json({"error": "forbidden"}, 403)
+        parts, _ = self.route()
+        try:
+            if parts in ([], ["index.html"]):
+                body = PAGE.read_text().replace("__TOKEN__", TOKEN).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                return self.wfile.write(body)
+            if parts == ["api", "status"]:
+                return self.send_json(status())
+            if parts == ["api", "collections"]:
+                return self.send_json([summary(c) for c in Collection.all()])
+            if len(parts) == 3 and parts[:2] == ["api", "c"]:
+                c = Collection.open(parts[2])
+                job = {k: v for k, v in JOBS.get(c.name, {}).items() if k != "stop"}
+                tables = [{"name": t["name"], "rows": t["rows"], "columns": len(t["info"]["columns"]),
+                           "file": Path(t["key"]).name} for t in c.tables()]
+                return self.send_json({**c.status(), "job": job, "table_list": tables})
+            self.send_json({"error": "not found"}, 404)
+        except CollectionError as e:
+            self.send_json({"error": str(e)}, 400)
+        except Exception as e:
+            traceback.print_exc()
+            self.send_json({"error": str(e)}, 500)
+
+    # -- POST ---------------------------------------------------------------------------------------------------
+    def do_POST(self):
+        if not self.allowed():
+            return self.send_json({"error": "forbidden"}, 403)
+        parts, query = self.route()
+        try:
+            if parts == ["api", "collections"]:
+                c = Collection.create(self.body_json().get("name", ""))
+                return self.send_json({"name": c.name})
+            if parts == ["api", "pull"]:
+                model = self.body_json().get("model", "").strip()
+                if not model:
+                    raise CollectionError("Say which model to download.")
+                if PULLS.get(model, {}).get("state") != "running":
+                    threading.Thread(target=run_pull, args=(model,), daemon=True).start()
+                return self.send_json({"ok": True})
+            if len(parts) == 4 and parts[:2] == ["api", "c"]:
+                return self.collection_action(Collection.open(parts[2]), parts[3], query)
+            self.send_json({"error": "not found"}, 404)
+        except (CollectionError, ModelError) as e:
+            self.send_json({"error": str(e)}, 400)
+        except Exception as e:
+            traceback.print_exc()
+            self.send_json({"error": str(e)}, 500)
+
+    def collection_action(self, c, action, query):
+        running = JOBS.get(c.name, {}).get("state") == "running"
+        if action == "upload":
+            name = c.add_file(query.get("filename", [""])[0], self.rfile, int(self.headers.get("Content-Length") or 0))
+            return self.send_json({"added": name})
+        if action == "ask":
+            return self.ask(c, self.body_json())
+        data = self.body_json()
+        if action == "update":
+            if not running:
+                threading.Thread(target=run_update, args=(c,), daemon=True).start()
+            return self.send_json({"ok": True})
+        if action == "stop":
+            if running:
+                JOBS[c.name]["stop"] = True
+            return self.send_json({"ok": True})
+        if running and action in ("link", "unlink", "remove", "delete", "settings"):
+            raise CollectionError("Wait for the index update to finish (or stop it) first.")
+        if action == "link":
+            return self.send_json({"linked": c.link(data.get("path", ""))})
+        if action == "unlink":
+            c.unlink(data.get("path", ""))
+        elif action == "remove":
+            c.remove_file(data.get("key", ""))
+        elif action == "delete":
+            c.delete()
+            JOBS.pop(c.name, None)
+        elif action == "settings":
+            allowed = {k: data[k] for k in ("chat_model", "top_k", "max_rows", "embed_model") if k in data}
+            for k in ("top_k", "max_rows"):
+                if k in allowed:
+                    allowed[k] = max(1, int(allowed[k]))
+            c.set(**allowed)
+        else:
+            return self.send_json({"error": "not found"}, 404)
+        self.send_json({"ok": True})
+
+    def ask(self, c, data):
+        """Stream the events of Collection.ask as newline-delimited JSON, then {"done": true}."""
+        question = (data.get("question") or "").strip()
+        if not question:
+            raise CollectionError("Type a question first.")
+        events = c.ask(question, model=data.get("model") or None, mode=data.get("mode") or "auto")
+        self.send_response(200)
+        self.send_header("Content-Type", "application/x-ndjson")
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+
+        def line(obj):
+            self.wfile.write((json.dumps(obj) + "\n").encode())
+            self.wfile.flush()
+
+        try:
+            for event in events:
+                line(event)
+            line({"done": True})
+        except (BrokenPipeError, ConnectionResetError):
+            pass  # the page was closed
+        except (CollectionError, ModelError) as e:
+            line({"error": str(e)})
+        except Exception as e:
+            traceback.print_exc()
+            line({"error": f"Unexpected error: {e}"})
+
+
+def summary(c):
+    s = c.status()
+    return {"name": c.name, "chunks": s["chunks"], "pending": s["pending"], "files": len(s["files"])}
+
+
+def status():
+    out = {"ram_gb": round(ram_gb()), "embed_model": DEFAULTS["embed_model"], "pulls": PULLS}
+    out["recommended"], out["recommended_size"] = recommended_chat_model()
+    try:
+        installed = _models().installed()
+        out.update(server=True, installed=installed, chat_models=[m for m in installed if not is_embed_model(m)])
+    except ModelError as e:
+        out.update(server=False, error=str(e), installed=[], chat_models=[])
+    return out
+
+
+def serve(port=8765, open_browser=True):
+    for p in range(port, port + 20):
+        try:
+            httpd = ThreadingHTTPServer(("127.0.0.1", p), Handler)
+            break
+        except OSError:
+            continue
+    else:
+        raise SystemExit(f"No free port between {port} and {port + 19}.")
+    httpd.daemon_threads = True
+    url = f"http://127.0.0.1:{httpd.server_address[1]}/"
+    print(f"Local RAG is running at {url}\nIt only listens to this computer. Press Ctrl+C to stop it.", flush=True)
+    if open_browser:
+        threading.Timer(0.5, webbrowser.open, args=(url,)).start()
+    try:
+        httpd.serve_forever()
+    except KeyboardInterrupt:
+        print("\nStopped.")

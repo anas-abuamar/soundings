@@ -1,0 +1,22 @@
+# start.command / start.bat / start.sh run `uv`, which reads this file and uv.lock, fetches Python 3.12 and
+# installs exactly these packages into .venv/ (about 60 MB). Nothing else on the computer changes.
+[project]
+name = "local-rag"
+version = "0.1.0"
+description = "Ask questions about your own PDFs, documents and data tables with a model that runs on your computer"
+requires-python = ">=3.11,<3.14"
+dependencies = [
+    "numpy>=2.4.6",
+    "pypdf==7.1.0",
+    "openpyxl==3.1.5",
+    "duckdb==2.0.0",
+]
+
+[dependency-groups]
+dev = ["pytest==9.2.0"]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+pythonpath = ["."]

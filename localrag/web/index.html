@@ -1,0 +1,530 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Local RAG</title>
+<style>
+:root {
+  --bg: #f5f6f8; --surface: #ffffff; --sunken: #eef1f4; --text: #1b1f24; --muted: #5d6875; --border: #dfe4ea;
+  --accent: #0e6a87; --accent-text: #ffffff; --accent-soft: #e2f0f5; --ok: #1d7a46; --warn: #9a6200; --bad: #b42318;
+  --ok-soft: #e4f4ea; --warn-soft: #fbf0dc; --bad-soft: #fdecea; --radius: 10px;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0f1216; --surface: #171b21; --sunken: #11151a; --text: #e5e8ed; --muted: #98a3b1; --border: #29303a;
+    --accent: #4db0cf; --accent-text: #08151a; --accent-soft: #15303a; --ok: #5cc98a; --warn: #e7b04f; --bad: #f2877d;
+    --ok-soft: #12291d; --warn-soft: #2e2410; --bad-soft: #301615;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { background: var(--bg); color: var(--text); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; border: 1px solid var(--border); background: var(--surface); border-radius: 8px; padding: 7px 14px; }
+button:hover { border-color: var(--accent); }
+button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); font-weight: 600; }
+button.primary:disabled, button:disabled { opacity: .5; cursor: default; }
+button.link { border: 0; background: none; padding: 2px 4px; color: var(--muted); font-size: 13px; }
+button.link:hover { color: var(--bad); }
+input[type=text], select, textarea { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px; min-width: 0; }
+input[type=text]:focus, textarea:focus, select:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
+.muted { color: var(--muted); }
+.small { font-size: 13px; }
+
+header { display: flex; align-items: center; gap: 16px; padding: 12px 20px; border-bottom: 1px solid var(--border); background: var(--surface); flex-wrap: wrap; }
+.brand { display: flex; align-items: center; gap: 10px; margin-right: auto; }
+.brand svg { flex: none; }
+.brand b { font-size: 17px; }
+.pill { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; padding: 4px 10px; border-radius: 99px; background: var(--sunken); }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+.dot.ok { background: var(--ok); } .dot.bad { background: var(--bad); }
+header label { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+
+.banner { margin: 16px 20px 0; padding: 12px 16px; border-radius: var(--radius); background: var(--warn-soft); display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.banner.bad { background: var(--bad-soft); }
+.banner .grow { flex: 1 1 300px; }
+progress { width: 100%; height: 8px; accent-color: var(--accent); }
+
+.layout { display: grid; grid-template-columns: 240px 1fr; min-height: calc(100% - 60px); }
+nav { border-right: 1px solid var(--border); padding: 16px 12px; background: var(--surface); }
+nav h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 8px 8px; }
+.coll { display: flex; justify-content: space-between; align-items: center; width: 100%; text-align: left; border: 0; background: none; padding: 8px 10px; border-radius: 8px; margin-bottom: 2px; }
+.coll:hover { background: var(--sunken); }
+.coll.active { background: var(--accent-soft); font-weight: 600; }
+.coll .count { font-size: 12px; color: var(--muted); font-weight: 400; }
+.newcoll { display: flex; gap: 6px; margin-top: 12px; }
+.newcoll input { flex: 1; width: 100%; }
+
+main { padding: 20px; min-width: 0; }
+.title { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+.title h1 { font-size: 22px; margin: 0; }
+.cols { display: grid; grid-template-columns: minmax(280px, 360px) minmax(0, 1fr); gap: 20px; align-items: start; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; margin-bottom: 16px; }
+.card h3 { margin: 0 0 4px; font-size: 15px; display: flex; align-items: center; gap: 8px; }
+.step { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--accent); color: var(--accent-text); font-size: 12px; font-weight: 700; }
+.drop { margin-top: 12px; border: 2px dashed var(--border); border-radius: var(--radius); padding: 22px 14px; text-align: center; cursor: pointer; background: var(--sunken); }
+.drop.over { border-color: var(--accent); background: var(--accent-soft); }
+.drop b { display: block; margin-bottom: 4px; }
+.row { display: flex; gap: 8px; margin-top: 10px; }
+.row input { flex: 1; }
+.files { list-style: none; margin: 12px 0 0; padding: 0; max-height: 320px; overflow: auto; border-top: 1px solid var(--border); }
+.files li { display: flex; gap: 8px; align-items: baseline; padding: 7px 2px; border-bottom: 1px solid var(--border); font-size: 14px; }
+.files .name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.files .sub { display: block; font-size: 12px; color: var(--muted); }
+.chip { font-size: 11px; padding: 1px 8px; border-radius: 99px; white-space: nowrap; background: var(--sunken); color: var(--muted); }
+.chip.indexed { background: var(--ok-soft); color: var(--ok); }
+.chip.new, .chip.changed, .chip.removed { background: var(--warn-soft); color: var(--warn); }
+.chip.error { background: var(--bad-soft); color: var(--bad); }
+.linkrow { font-size: 14px; padding: 7px 2px; display: flex; gap: 8px; align-items: baseline; border-top: 1px solid var(--border); }
+.linkrow .name { flex: 1; min-width: 0; }
+.linkrow .sub { display: block; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.build { display: flex; gap: 10px; align-items: center; margin-top: 12px; flex-wrap: wrap; }
+.msg { font-size: 13px; color: var(--muted); margin-top: 8px; overflow-wrap: anywhere; }
+.msg.bad { color: var(--bad); }
+details { margin-top: 4px; }
+summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+.settings { display: grid; grid-template-columns: auto 1fr; gap: 8px 12px; align-items: center; margin-top: 10px; font-size: 13px; }
+
+.chat { display: flex; flex-direction: column; min-height: 520px; }
+.thread { flex: 1; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column; gap: 14px; margin: 12px 0; max-height: 62vh; }
+.q { align-self: flex-end; background: var(--accent-soft); padding: 8px 12px; border-radius: 12px 12px 2px 12px; max-width: 85%; white-space: pre-wrap; }
+.a { padding: 2px 2px; max-width: 100%; }
+.a .body { line-height: 1.6; }
+.a .body ul { margin: 6px 0; padding-left: 20px; }
+.a .body p { margin: 0 0 8px; }
+.cite { border: 0; padding: 0 5px; margin: 0 1px; font-size: 11px; font-weight: 700; border-radius: 5px; background: var(--accent-soft); color: var(--accent); vertical-align: 1px; }
+.sources { margin-top: 10px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.src { font-size: 13px; background: var(--sunken); border-radius: 8px; padding: 8px 10px; border: 1px solid transparent; overflow-wrap: anywhere; cursor: pointer; }
+.src.hl { border-color: var(--accent); }
+.src b { font-weight: 600; }
+.src .snip { color: var(--muted); white-space: pre-wrap; max-height: 4.5em; overflow: hidden; margin-top: 2px; }
+.src.open .snip { max-height: none; }
+.thinking { color: var(--muted); font-size: 13px; }
+.modes { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
+.modes label { position: relative; font-size: 13px; padding: 3px 11px; border: 1px solid var(--border); border-radius: 99px; cursor: pointer; }
+.modes input { position: absolute; opacity: 0; pointer-events: none; }
+.modes label:has(input:checked) { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.modes label:has(input:disabled) { opacity: .45; cursor: default; }
+.modes label:has(input:focus-visible) { outline: 2px solid var(--accent); }
+.route { font-size: 12px; color: var(--muted); margin-bottom: 4px; overflow-wrap: anywhere; }
+.sqlbox { margin-top: 10px; }
+pre.sql { background: var(--sunken); border-radius: 8px; padding: 10px 12px; font: 12.5px/1.5 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; margin: 8px 0; }
+.result { overflow: auto; max-height: 320px; border: 1px solid var(--border); border-radius: 8px; }
+.result table { border-collapse: collapse; font-size: 13px; width: 100%; }
+.result th, .result td { padding: 5px 10px; border-bottom: 1px solid var(--border); text-align: left; white-space: nowrap; }
+.result th { position: sticky; top: 0; background: var(--surface); font-weight: 600; }
+.result td.num { text-align: right; font-variant-numeric: tabular-nums; }
+.ask { display: flex; gap: 8px; align-items: flex-end; }
+.ask textarea { flex: 1; resize: vertical; min-height: 46px; max-height: 200px; }
+.empty { text-align: center; padding: 40px 10px; color: var(--muted); }
+.welcome { max-width: 720px; }
+.welcome ol { padding-left: 20px; }
+.welcome li { margin-bottom: 8px; }
+code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px; background: var(--sunken); padding: 1px 5px; border-radius: 4px; }
+
+@media (max-width: 900px) {
+  .layout { grid-template-columns: 1fr; }
+  nav { border-right: 0; border-bottom: 1px solid var(--border); }
+  .cols { grid-template-columns: 1fr; }
+  main, header { padding-left: 16px; padding-right: 16px; }
+  .banner { margin-left: 16px; margin-right: 16px; }
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="7" fill="var(--accent)"/><path d="M8 9h12M8 14h12M8 19h7" stroke="var(--accent-text)" stroke-width="2.2" stroke-linecap="round"/><circle cx="20" cy="19" r="2.6" fill="none" stroke="var(--accent-text)" stroke-width="2"/></svg>
+    <div><b>Local RAG</b><div class="small muted">Ask your own files. Everything stays on this computer.</div></div>
+  </div>
+  <span class="pill" id="serverPill"><span class="dot"></span><span>Checking…</span></span>
+  <label>Chat model <select id="modelSelect"></select></label>
+</header>
+<div id="banners"></div>
+<div class="layout">
+  <nav>
+    <h2>Collections</h2>
+    <div id="collList"></div>
+    <form class="newcoll" id="newForm"><input type="text" id="newName" placeholder="New collection name" aria-label="New collection name"><button class="primary" type="submit">Add</button></form>
+    <div class="msg" id="newMsg"></div>
+  </nav>
+  <main id="main"></main>
+</div>
+<input type="file" id="filePicker" multiple hidden>
+
+<script>
+const TOKEN = "__TOKEN__";
+const S = { status: null, collections: [], current: null, detail: null, chats: {}, polling: null, mode: "auto" };
+try { S.mode = localStorage.getItem("localrag.mode") || "auto"; } catch (e) {}
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const enc = encodeURIComponent;
+const fmtSize = (n) => n > 1e9 ? (n / 1e9).toFixed(1) + " GB" : n > 1e6 ? (n / 1e6).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1e3)) + " KB";
+
+async function api(path, body, raw) {
+  const opts = { headers: { "X-Token": TOKEN } };
+  if (body !== undefined) {
+    opts.method = "POST";
+    if (raw) opts.body = body; else { opts.body = JSON.stringify(body); opts.headers["Content-Type"] = "application/json"; }
+  }
+  const r = await fetch(path, opts);
+  if (path.endsWith("/ask") && r.ok) return r;
+  const data = await r.json().catch(() => ({ error: r.statusText }));
+  if (!r.ok) throw new Error(data.error || r.statusText);
+  return data;
+}
+
+// ---------- status, models, banners ----------
+async function refreshStatus() {
+  try { S.status = await api("/api/status"); } catch (e) { S.status = { server: false, error: e.message, chat_models: [], installed: [], pulls: {} }; }
+  const st = S.status, pill = $("serverPill");
+  pill.innerHTML = st.server ? '<span class="dot ok"></span><span>Ollama is running</span>' : '<span class="dot bad"></span><span>Ollama is not running</span>';
+  const sel = $("modelSelect"), saved = S.detail?.settings?.chat_model || "";
+  const opts = st.chat_models.length ? st.chat_models : ["(no chat model yet)"];
+  const pick = [saved, sel.value, st.recommended].find((m) => m && st.chat_models.includes(m));
+  const want = pick || opts[0];
+  sel.innerHTML = opts.map((m) => `<option ${m === want ? "selected" : ""}>${esc(m)}</option>`).join("");
+  sel.disabled = !st.chat_models.length;
+  renderBanners();
+  const pulling = Object.values(st.pulls || {}).some((p) => p.state === "running");
+  if (pulling) setTimeout(refreshStatus, 1500);
+}
+
+function hasModel(name) {
+  return S.status.installed.some((m) => m === name || m === name + ":latest");
+}
+
+function pullBanner(model, size, why) {
+  const p = S.status.pulls?.[model];
+  if (p?.state === "running") {
+    const pct = p.total ? Math.round((100 * p.completed) / p.total) : 0;
+    return `<div class="banner"><div class="grow"><b>Downloading ${esc(model)}…</b> <span class="small muted">${esc(p.status)} ${p.total ? `${fmtSize(p.completed)} of ${fmtSize(p.total)}` : ""}</span><progress max="100" value="${pct}"></progress></div></div>`;
+  }
+  const err = p?.state === "error" ? `<div class="small" style="color:var(--bad)">${esc(p.status)}</div>` : "";
+  return `<div class="banner"><div class="grow">${why}${err}</div><button class="primary" onclick="pull('${esc(model)}')">Download ${esc(model)} (${esc(size)})</button></div>`;
+}
+
+function renderBanners() {
+  const st = S.status, out = [];
+  if (!st.server) {
+    out.push(`<div class="banner bad"><div class="grow"><b>The model server (Ollama) is not running.</b> Open the Ollama app, then check again. No Ollama yet? Install it from <b>ollama.com/download</b> (free), open it once, and come back.<div class="small muted">${esc(st.error || "")}</div></div><button onclick="refreshStatus()">Check again</button></div>`);
+  } else {
+    if (!hasModel(st.embed_model)) out.push(pullBanner(st.embed_model, "about 620 MB", `<b>One-time step: download the search model.</b> It turns your text into vectors so questions find the right passages. It runs on this computer.`));
+    if (!st.chat_models.length) out.push(pullBanner(st.recommended, st.recommended_size, `<b>Download a chat model</b> to write the answers. ${esc(st.recommended)} suits this computer (${st.ram_gb} GB memory).`));
+  }
+  $("banners").innerHTML = out.join("");
+}
+
+async function pull(model) {
+  try { await api("/api/pull", { model }); } catch (e) { alert(e.message); }
+  setTimeout(refreshStatus, 400);
+}
+
+$("modelSelect").addEventListener("change", async (e) => {
+  if (S.current) await api(`/api/c/${enc(S.current)}/settings`, { chat_model: e.target.value }).catch(() => {});
+});
+
+// ---------- collections ----------
+async function refreshCollections() {
+  S.collections = await api("/api/collections");
+  $("collList").innerHTML = S.collections.length ? S.collections.map((c) =>
+    `<button class="coll ${c.name === S.current ? "active" : ""}" onclick="openCollection(this.dataset.name)" data-name="${esc(c.name)}"><span>${esc(c.name)}</span><span class="count">${c.chunks ? c.chunks.toLocaleString() + " passages" : "empty"}</span></button>`).join("")
+    : '<div class="small muted" style="padding:0 8px">None yet. Name one below.</div>';
+}
+
+$("newForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const name = $("newName").value.trim();
+  if (!name) return;
+  try {
+    await api("/api/collections", { name });
+    $("newName").value = ""; $("newMsg").textContent = "";
+    await refreshCollections(); openCollection(name);
+  } catch (err) { $("newMsg").textContent = err.message; $("newMsg").className = "msg bad"; }
+});
+
+async function openCollection(name) {
+  S.current = name;
+  try { localStorage.setItem("localrag.current", name); } catch (e) {}
+  await loadDetail();
+  refreshCollections();
+  refreshStatus();
+}
+
+async function loadDetail() {
+  if (!S.current) return renderWelcome();
+  try { S.detail = await api(`/api/c/${enc(S.current)}`); }
+  catch (e) { S.current = null; return renderWelcome(); }
+  renderCollection();
+  const running = S.detail.job?.state === "running";
+  clearTimeout(S.polling);
+  if (running) S.polling = setTimeout(async () => { await loadDetail(); if (S.detail?.job?.state !== "running") refreshCollections(); }, 1000);
+}
+
+function renderWelcome() {
+  $("main").dataset.name = "";
+  $("main").innerHTML = `<div class="welcome card">
+    <h1 style="margin-top:0">Ask questions about your own files</h1>
+    <p>Local RAG reads your PDFs, documents, spreadsheets and databases, and answers questions about them with a model that runs on <b>this computer</b>. Nothing is uploaded anywhere.</p>
+    <ol>
+      <li><b>Make a collection</b> on the left: one per project, for example "Lobster papers".</li>
+      <li><b>Add data</b>: drop files in, or link a folder or database where it already is.</li>
+      <li><b>Update the index</b>: your files are split into short passages and each is turned into a vector, once.</li>
+      <li><b>Ask</b>: the closest passages are found and the model answers from them, citing each one.</li>
+    </ol>
+    <p class="small muted">"RAG" is retrieval-augmented generation: the model looks up your passages before it answers, instead of answering from memory. Nothing is trained; adding a file only adds it to the search index.</p></div>`;
+}
+
+function renderCollection() {
+  // The data side redraws every second during an update; the chat side is drawn once, so typing is never lost.
+  const d = S.detail, main = $("main");
+  if (main.dataset.name === d.name && $("dataCol")) return renderData();
+  const chat = S.chats[d.name] || (S.chats[d.name] = []);
+  main.dataset.name = d.name;
+  main.innerHTML = `
+    <div class="title" id="titleRow"></div>
+    <div class="cols">
+      <section id="dataCol"></section>
+      <section class="card chat">
+        <h3><span class="step">3</span>Ask</h3>
+        <div class="small muted">Each question is answered on its own, so name the thing you mean rather than "it".</div>
+        <div class="modes" role="radiogroup" aria-label="Answer from"><span class="small muted">Answer from</span>
+          ${[["auto", "Auto"], ["documents", "Documents"], ["tables", "Tables (SQL)"]].map(([v, l]) => `<label><input type="radio" name="mode" value="${v}" ${S.mode === v ? "checked" : ""}>${l}</label>`).join("")}</div>
+        <div class="small muted" id="modeHint" style="margin-top:4px"></div>
+        <div class="thread" id="thread">${chat.length ? chat.map(renderTurn).join("") : '<div class="empty">Ask anything about the files in this collection.</div>'}</div>
+        <form class="ask" id="askForm"><textarea id="question" rows="2" placeholder="e.g. What did the 2011 paper predict for lobster landings?" aria-label="Question"></textarea><button class="primary" type="submit" id="askBtn">Ask</button></form>
+      </section>
+    </div>`;
+  document.querySelectorAll("input[name=mode]").forEach((r) => { r.onchange = () => { S.mode = r.value; try { localStorage.setItem("localrag.mode", r.value); } catch (e) {} modeHint(); }; });
+  $("askForm").onsubmit = (e) => { e.preventDefault(); ask(); };
+  $("question").onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ask(); } };
+  const th = $("thread"); th.scrollTop = th.scrollHeight;
+  renderData();
+}
+
+function renderData() {
+  const d = S.detail, job = d.job || {}, running = job.state === "running", s = d.settings;
+  const keep = { link: $("linkPath")?.value || "", focus: document.activeElement?.id, scroll: document.querySelector(".files")?.scrollTop || 0, open: $("settingsBox")?.open, tablesOpen: $("tablesBox")?.open };
+  const tablesHTML = d.tables ? `<details id="tablesBox" ${keep.tablesOpen ? "open" : ""} style="margin-top:12px"><summary>${d.tables} table${d.tables === 1 ? "" : "s"} can be queried with SQL</summary><ul class="files">${d.table_list.map((t) => `<li><span class="name"><code>${esc(t.name)}</code><span class="sub">${t.rows.toLocaleString()} rows · ${t.columns} columns · ${esc(t.file)}</span></span></li>`).join("")}</ul></details>` : "";
+  const linksHTML = s.sources.map((p) => {
+    const n = d.files.filter((f) => !f.added && (f.key === p || f.key.startsWith(p + "/") || f.key.startsWith(p + "\\"))).length;
+    const missing = d.missing.includes(p) ? ' <span class="chip error">not found</span>' : "";
+    const base = p.split(/[\\/]/).filter(Boolean).pop() || p;
+    return `<div class="linkrow"><span class="name"><b>${esc(base)}</b><span class="sub">${esc(p)} · ${n} file${n === 1 ? "" : "s"}</span></span>${missing}<button class="link" title="Stop indexing this path (the files are not touched)" onclick="unlink(this.dataset.p)" data-p="${esc(p)}">unlink</button></div>`;
+  }).join("");
+  let jobHTML = "";
+  if (running) {
+    const pct = job.total ? Math.round((100 * job.done) / job.total) : 0;
+    jobHTML = `<progress max="100" value="${pct}"></progress><div class="msg">${esc(job.message)}</div>`;
+  } else if (job.state === "error") {
+    jobHTML = `<div class="msg bad">${esc(job.message)}</div>`;
+  } else if (job.report) {
+    const r = job.report;
+    jobHTML = `<div class="msg">${job.state === "stopped" ? "Stopped. " : "Done. "}${r.added} added, ${r.updated} updated, ${r.removed} removed, ${r.unchanged} unchanged; ${r.chunks.toLocaleString()} new passages.${r.errors.length ? " Some files had problems (red in the list)." : ""}</div>`;
+  }
+  $("titleRow").innerHTML = `<h1>${esc(d.name)}</h1><span class="muted">${d.chunks.toLocaleString()} passages from ${d.files.filter((f) => f.state !== "removed").length} files</span>
+      <button class="link" style="margin-left:auto" onclick="deleteCollection()">Delete collection</button>`;
+  $("dataCol").innerHTML = `
+        <div class="card">
+          <h3><span class="step">1</span>Add data</h3>
+          <div class="drop" id="drop" tabindex="0" role="button"><b>Drop files here, or click to choose</b><span class="small muted">PDF, Word, PowerPoint, text, Markdown, HTML, CSV, Excel, Parquet, SQLite, DuckDB. Files are copied into this collection.</span></div>
+          <div class="msg" id="uploadMsg"></div>
+          <form class="row" id="linkForm"><input type="text" id="linkPath" placeholder="Or link a folder or database: /Users/you/Documents/papers" aria-label="Folder or database path"><button type="submit">Link</button></form>
+          <div class="small muted" style="margin-top:4px">Linked paths are read where they are, nothing is copied, and changes are picked up at the next update.</div>
+          ${linksHTML ? `<div style="margin-top:12px"><div class="small muted" style="margin-bottom:4px">Linked</div>${linksHTML}</div>` : ""}
+          ${d.files.length ? `<ul class="files">${d.files.map(fileRow).join("")}</ul>` : ""}
+          ${tablesHTML}
+        </div>
+        <div class="card">
+          <h3><span class="step">2</span>Update the index</h3>
+          <div class="small muted">${d.pending ? `<b style="color:var(--warn)">${d.pending} file${d.pending === 1 ? "" : "s"} waiting.</b> ` : "Everything is indexed. "}Only new or changed files are processed.</div>
+          <div class="build"><button class="primary" id="updateBtn" ${running || !S.status?.server ? "disabled" : ""}>${running ? "Updating…" : "Update index"}</button>${running ? '<button onclick="stopUpdate()">Stop</button>' : ""}</div>
+          ${jobHTML}
+          <details id="settingsBox" ${keep.open ? "open" : ""}><summary>Settings</summary><div class="settings">
+            <label for="topk">Passages per answer</label><input type="text" id="topk" value="${s.top_k}" style="width:70px">
+            <label for="maxrows">Max table rows to index</label><input type="text" id="maxrows" value="${s.max_rows}" style="width:100px">
+            <span>Search model</span><code>${esc(s.embed_model)}</code>
+            <span>Stored in</span><code style="overflow-wrap:anywhere">collections/${esc(d.name)}</code>
+          </div></details>
+        </div>`;
+  $("linkPath").value = keep.link;
+  if (keep.focus && $(keep.focus) && $("dataCol").contains($(keep.focus))) $(keep.focus).focus();
+  const list = document.querySelector(".files");
+  if (list) list.scrollTop = keep.scroll;
+  const tablesRadio = document.querySelector("input[name=mode][value=tables]");
+  if (tablesRadio) {
+    tablesRadio.disabled = !d.tables;
+    if (!d.tables && tablesRadio.checked) document.querySelector("input[name=mode][value=auto]").click();
+  }
+  modeHint();
+  wireData();
+}
+
+function fileRow(f) {
+  const label = { indexed: "indexed", new: "not indexed yet", changed: "changed", removed: "removed", error: "problem" }[f.state];
+  const sub = [f.kind, f.size ? fmtSize(f.size) : "", f.chunks ? f.chunks.toLocaleString() + " passages" : "", f.added ? "" : "linked"].filter(Boolean).join(" · ");
+  const note = f.error || f.notes ? `<span class="sub" style="color:${f.error ? "var(--bad)" : "var(--warn)"}">${esc(f.error || f.notes)}</span>` : "";
+  const rm = f.added && f.state !== "removed" ? `<button class="link" title="Remove this file" onclick="removeFile(this.dataset.k)" data-k="${esc(f.key)}">✕</button>` : "";
+  return `<li><span class="name">${esc(f.name)}<span class="sub">${esc(sub)}</span>${note}</span><span class="chip ${f.state}">${label}</span>${rm}</li>`;
+}
+
+function wireData() {
+  const drop = $("drop"), picker = $("filePicker");
+  drop.onclick = () => picker.click();
+  drop.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") picker.click(); };
+  drop.ondragover = (e) => { e.preventDefault(); drop.classList.add("over"); };
+  drop.ondragleave = () => drop.classList.remove("over");
+  drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove("over"); upload([...e.dataTransfer.files]); };
+  picker.onchange = () => { upload([...picker.files]); picker.value = ""; };
+  $("linkForm").onsubmit = async (e) => {
+    e.preventDefault();
+    const path = $("linkPath").value.trim();
+    if (!path) return;
+    try { await api(`/api/c/${enc(S.current)}/link`, { path }); await loadDetail(); }
+    catch (err) { $("uploadMsg").textContent = err.message; $("uploadMsg").className = "msg bad"; }
+  };
+  $("updateBtn").onclick = async () => { await api(`/api/c/${enc(S.current)}/update`, {}); setTimeout(loadDetail, 300); };
+  const saveSetting = (id, key) => { $(id).onchange = (e) => api(`/api/c/${enc(S.current)}/settings`, { [key]: parseInt(e.target.value, 10) || 1 }).then(loadDetail).catch((err) => alert(err.message)); };
+  saveSetting("topk", "top_k"); saveSetting("maxrows", "max_rows");
+}
+
+async function upload(files) {
+  const msg = $("uploadMsg"), errors = [];
+  for (const [i, f] of files.entries()) {
+    msg.className = "msg"; msg.textContent = `Adding ${i + 1} of ${files.length}: ${f.name}…`;
+    try { await api(`/api/c/${enc(S.current)}/upload?filename=${enc(f.name)}`, f, true); }
+    catch (e) { errors.push(e.message); }
+  }
+  await loadDetail();
+  if (errors.length) { $("uploadMsg").className = "msg bad"; $("uploadMsg").textContent = errors.join(" "); }
+}
+
+async function unlink(path) { await api(`/api/c/${enc(S.current)}/unlink`, { path }).catch((e) => alert(e.message)); loadDetail(); }
+async function removeFile(key) { await api(`/api/c/${enc(S.current)}/remove`, { key }).catch((e) => alert(e.message)); loadDetail(); }
+async function stopUpdate() { await api(`/api/c/${enc(S.current)}/stop`, {}); }
+async function deleteCollection() {
+  if (!confirm(`Delete the collection "${S.current}"?\n\nThis removes its index and the files you dropped into it. Linked folders and databases are not touched.`)) return;
+  await api(`/api/c/${enc(S.current)}/delete`, {}).catch((e) => alert(e.message));
+  S.current = null; S.detail = null;
+  try { localStorage.removeItem("localrag.current"); } catch (e) {}
+  await refreshCollections(); renderWelcome();
+}
+
+// ---------- asking ----------
+function inline(s) {
+  return s.replace(/\*\*(.+?)\*\*/g, "<b>$1</b>")
+    .replace(/\[(\d+(?:\s*,\s*\d+)*)\]/g, (m, ns) => ns.split(/\s*,\s*/).map((n) => `<button class="cite" data-n="${n}" onclick="showSource(this)">${n}</button>`).join(""));
+}
+
+function renderAnswer(text) {
+  let out = "", inList = false;
+  for (const line of esc(text.trim()).split("\n")) {
+    const item = line.match(/^\s*(?:[-*•]|\d+[.)])\s+(.*)/);
+    if (item) { if (!inList) { out += "<ul>"; inList = true; } out += `<li>${inline(item[1])}</li>`; continue; }
+    if (inList) { out += "</ul>"; inList = false; }
+    if (line.trim()) out += `<p>${inline(line)}</p>`;
+  }
+  return inList ? out + "</ul>" : out;
+}
+
+function modeHint() {
+  const h = $("modeHint");
+  if (!h) return;
+  const n = S.detail?.tables || 0;
+  h.textContent = { auto: n ? "Questions like how much, how many, total, trend or top 5 are answered with a SQL query over your tables; everything else from passages." : "Answers come from passages of your files, with numbered citations.",
+    documents: "The closest passages of your files are found and the model answers from them, citing each one.",
+    tables: "The model writes one read-only SQL query over your tables; you see the query and its result." }[S.mode] || "";
+}
+
+function fmtCell(v) {
+  if (v === null || v === undefined) return "";
+  if (typeof v === "number") return Number.isInteger(v) ? (Math.abs(v) >= 10000 ? v.toLocaleString() : String(v)) : v.toLocaleString(undefined, { maximumFractionDigits: 6 });
+  return String(v);
+}
+
+function renderSQL(t, i) {
+  const s = t.sql;
+  let result = `<div class="msg bad">${esc(s.error || "")}</div>`;
+  if (s.rows) {
+    const rows = s.rows.slice(0, 50), n = s.rows.length;
+    result = `<div class="result"><table><thead><tr>${s.columns.map((c) => `<th>${esc(c)}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((v) => `<td class="${typeof v === "number" ? "num" : ""}">${esc(fmtCell(v))}</td>`).join("")}</tr>`).join("")}</tbody></table></div>
+      <div class="small muted" style="margin-top:4px">${n}${s.more ? "+" : ""} row${n === 1 ? "" : "s"}${n > 50 ? ", first 50 shown" : ""}</div>`;
+  }
+  return `<details class="sqlbox" ${t.sqlClosed ? "" : "open"} ontoggle="S.chats[S.current][${i}].sqlClosed = !this.open"><summary>SQL query and result</summary><pre class="sql">${esc(s.sql)}</pre>${result}</details>`;
+}
+
+function renderTurn(t, i) {
+  const sources = (t.sources || []).map((s) => `<div class="src" data-n="${s.n}" onclick="this.classList.toggle('open')"><b>[${s.n}] ${esc(s.file)}</b>${s.where ? ` <span class="muted">· ${esc(s.where)}</span>` : ""}<div class="snip">${esc(s.text)}</div></div>`).join("");
+  const route = t.route ? `<div class="route">${t.route === "tables" ? "From tables, with SQL" + (t.tables?.length ? ": " + t.tables.map(esc).join(", ") : "") : "From documents"}</div>` : "";
+  const note = t.note ? `<div class="msg" style="margin:0 0 6px">${esc(t.note)}</div>` : "";
+  const thinking = `<div class="thinking">${esc(t.stage || "Searching your files")}… ${t.secs ? t.secs + " s" : ""}${t.secs > 5 ? " (a laptop without a GPU can take a minute or two)" : ""}</div>`;
+  const body = t.error ? `<div class="msg bad">${esc(t.error)}</div>` : t.answer ? `<div class="body">${renderAnswer(t.answer)}</div>` : thinking;
+  const srcBox = sources ? `<details class="srcbox" ${t.open ? "open" : ""} ontoggle="S.chats[S.current][${i}].open = this.open"><summary>${t.sources.length} sources</summary><div class="sources">${sources}</div></details>` : "";
+  return `<div class="q">${esc(t.q)}</div><div class="a" data-turn="${i}">${route}${note}${body}${t.sql ? renderSQL(t, i) : ""}${srcBox}</div>`;
+}
+
+function showSource(btn) {
+  const a = btn.closest(".a"), box = a.querySelector(".srcbox");
+  if (!box) return;
+  box.open = true;
+  S.chats[S.current][+a.dataset.turn].open = true;
+  a.querySelectorAll(".src").forEach((s) => s.classList.toggle("hl", s.dataset.n === btn.dataset.n));
+  a.querySelector(`.src[data-n="${btn.dataset.n}"]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+}
+
+async function ask() {
+  const q = $("question").value.trim();
+  if (!q || $("askBtn").disabled) return;
+  const name = S.current, chat = S.chats[name], turn = { q, answer: "", sources: [], stage: "Searching your files", secs: 0 };
+  chat.push(turn);
+  $("question").value = "";
+  const redraw = () => {
+    if (S.current !== name) return;
+    const th = $("thread"), stick = th.scrollHeight - th.scrollTop - th.clientHeight < 80;
+    th.innerHTML = chat.map(renderTurn).join("");
+    if (stick) th.scrollTop = th.scrollHeight;
+  };
+  $("askBtn").disabled = true; redraw();
+  let stageStart = Date.now();
+  const tick = setInterval(() => { if (!turn.answer && !turn.error) { turn.secs = Math.round((Date.now() - stageStart) / 1000); redraw(); } }, 1000);
+  try {
+    const r = await api(`/api/c/${enc(name)}/ask`, { question: q, model: $("modelSelect").value, mode: S.mode });
+    const reader = r.body.getReader(), dec = new TextDecoder();
+    let buf = "";
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let nl;
+      while ((nl = buf.indexOf("\n")) >= 0) {
+        const msg = JSON.parse(buf.slice(0, nl)); buf = buf.slice(nl + 1);
+        if (msg.stage) { turn.stage = msg.stage; turn.secs = 0; stageStart = Date.now(); }
+        if (msg.route) turn.route = msg.route;
+        if (msg.tables) turn.tables = msg.tables;
+        if (msg.sources) turn.sources = msg.sources;
+        if (msg.sql) turn.sql = msg;
+        if (msg.note) turn.note = msg.note;
+        if (msg.text) turn.answer += msg.text;
+        if (msg.error) turn.error = msg.error;
+        redraw();
+      }
+    }
+    if (!turn.answer && !turn.error) turn.error = "The model returned no text.";
+  } catch (e) { turn.error = e.message; }
+  clearInterval(tick);
+  if (S.current === name) $("askBtn").disabled = false;
+  redraw();
+}
+
+// ---------- start ----------
+(async () => {
+  await refreshStatus();
+  await refreshCollections();
+  let last = null;
+  try { last = localStorage.getItem("localrag.current"); } catch (e) {}
+  if (last && S.collections.some((c) => c.name === last)) openCollection(last); else renderWelcome();
+})();
+</script>
+</body>
+</html>

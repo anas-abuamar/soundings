@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# Command line for Mac and Linux:  ./rag ask <collection> "question"   (./rag --help lists everything).
+# Run start once first so .venv/ exists.
+DIR="$(cd "$(dirname "$0")" && pwd)"
+[ -x "$DIR/.venv/bin/python" ] || { echo "Run start.command (Mac) or start.sh (Linux) once first."; exit 1; }
+PYTHONPATH="$DIR" exec "$DIR/.venv/bin/python" -m localrag "$@"
