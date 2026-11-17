@@ -11,6 +11,8 @@
   --muted: #5c6873; --faint: #8b96a0; --border: #e1e6ea; --accent: #0e6a87; --accent-text: #ffffff;
   --accent-soft: #e0eef3; --ok: #1d7a46; --ok-soft: #e3f3e9; --warn: #946000; --warn-soft: #fbf0da; --bad: #b42318;
   --bad-soft: #fdeceb; --shadow: 0 6px 28px rgba(18, 32, 40, 0.09); --radius: 14px;
+  /* chart series: a validated categorical order (adjacent pairs stay apart for colour-blind readers) */
+  --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #eda100; --grid: #e8ecee; --axis: #c9d0d5;
   --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 }
@@ -20,6 +22,7 @@
     --muted: #9ba5ae; --faint: #6e7984; --border: #2a3137; --accent: #4fb2d0; --accent-text: #07161b;
     --accent-soft: #15313a; --ok: #5cc98a; --ok-soft: #13281c; --warn: #e5ae4e; --warn-soft: #2d2410; --bad: #f1877c;
     --bad-soft: #301716; --shadow: 0 6px 28px rgba(0, 0, 0, 0.4); color-scheme: dark;
+    --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; --grid: #283036; --axis: #3b444b;
   }
 }
 :root[data-theme="dark"] {
@@ -27,6 +30,7 @@
   --muted: #9ba5ae; --faint: #6e7984; --border: #2a3137; --accent: #4fb2d0; --accent-text: #07161b;
   --accent-soft: #15313a; --ok: #5cc98a; --ok-soft: #13281c; --warn: #e5ae4e; --warn-soft: #2d2410; --bad: #f1877c;
   --bad-soft: #301716; --shadow: 0 6px 28px rgba(0, 0, 0, 0.4); color-scheme: dark;
+  --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; --grid: #283036; --axis: #3b444b;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
@@ -41,7 +45,7 @@ code { font-family: var(--mono); font-size: 0.88em; background: var(--sunken); p
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 
-.app { display: grid; grid-template-columns: 264px minmax(0, 1fr); height: 100%; }
+.app { display: grid; grid-template-columns: 264px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); height: 100%; }
 .app.collapsed { grid-template-columns: 0 minmax(0, 1fr); }
 
 /* sidebar */
@@ -73,7 +77,7 @@ code { font-family: var(--mono); font-size: 0.88em; background: var(--sunken); p
 .scrim { display: none; }
 
 /* main */
-.main { display: flex; flex-direction: column; min-width: 0; height: 100%; position: relative; }
+.main { display: flex; flex-direction: column; min-width: 0; min-height: 0; height: 100%; position: relative; }
 .topbar { display: flex; align-items: center; gap: 6px; padding: 10px 14px; min-height: 56px; }
 .model-pick { position: relative; display: inline-flex; align-items: center; }
 .model-pick select { appearance: none; border: 0; background: transparent; font-size: 16px; font-weight: 650; padding: 6px 28px 6px 10px; border-radius: 10px; cursor: pointer; max-width: 60vw; field-sizing: content; }
@@ -98,7 +102,7 @@ progress { width: 100%; height: 6px; accent-color: var(--accent); }
 .tag.sql { background: var(--accent-soft); color: var(--accent); }
 .tag.stopped { background: var(--warn-soft); color: var(--warn); }
 .searched { font-size: 13px; color: var(--muted); margin-bottom: 6px; }
-.note { font-size: 13px; color: var(--warn); margin-bottom: 6px; }
+.anote { font-size: 13px; color: var(--warn); margin-bottom: 6px; }
 .md { overflow-wrap: anywhere; }
 .md > :first-child { margin-top: 0; } .md > :last-child { margin-bottom: 0; }
 .md p { margin: 0 0 10px; }
@@ -118,9 +122,24 @@ progress { width: 100%; height: 6px; accent-color: var(--accent); }
 @keyframes blink { 40% { opacity: 1; } }
 .err { color: var(--bad); font-size: 14px; }
 .sqlbox { margin-top: 12px; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
-.sqlbox summary { cursor: pointer; padding: 8px 12px; font-size: 13px; color: var(--muted); background: var(--sunken); list-style: none; display: flex; gap: 8px; align-items: center; }
-.sqlbox summary::-webkit-details-marker { display: none; }
-.sqlbox pre { margin: 0; padding: 10px 12px; font: 12.5px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; border-bottom: 1px solid var(--border); }
+.sqlbar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 5px 6px 5px 12px; background: var(--sunken); font-size: 13px; color: var(--muted); min-height: 38px; }
+.sqlbar .lbl { display: inline-flex; align-items: center; gap: 8px; margin-right: auto; }
+.vtabs { display: inline-flex; background: var(--bg); border-radius: 99px; padding: 2px; }
+.vtabs button { border: 0; background: none; color: var(--muted); font-size: 12.5px; padding: 3px 10px 3px 8px; border-radius: 99px; display: inline-flex; align-items: center; gap: 5px; }
+.vtabs button svg { width: 15px; height: 15px; }
+.vtabs button[aria-selected="true"] { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.1); }
+.sqlq { border-top: 1px solid var(--border); }
+.sqlq summary { cursor: pointer; padding: 7px 12px; font-size: 12.5px; color: var(--muted); }
+.sqlq pre { margin: 0; padding: 4px 12px 10px; font: 12.5px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.chart { position: relative; padding: 10px 12px 6px; }
+.chart svg { width: 100%; height: auto; display: block; overflow: visible; touch-action: pan-y; }
+.chart svg:focus { outline: none; }
+.tip { position: absolute; pointer-events: none; background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow); border-radius: 10px; padding: 7px 10px; font-size: 12.5px; z-index: 5; white-space: nowrap; display: grid; gap: 2px; }
+.tip .tx { color: var(--muted); }
+.tip .tr { display: flex; align-items: center; gap: 8px; }
+.tip .key { width: 12px; height: 2px; border-radius: 1px; flex: none; }
+.tip b { font-variant-numeric: tabular-nums; font-weight: 650; }
+.tip span.n { color: var(--muted); }
 .result { overflow: auto; max-height: 300px; }
 .result table { border-collapse: collapse; font-size: 13px; min-width: 50%; }
 .result th, .result td { padding: 5px 12px; border-bottom: 1px solid var(--border); text-align: left; white-space: nowrap; }
@@ -139,6 +158,30 @@ progress { width: 100%; height: 6px; accent-color: var(--accent); }
 .msg-acts { display: flex; gap: 2px; margin-top: 6px; opacity: 0.55; }
 .msg-ai:hover .msg-acts, .msg-acts:focus-within { opacity: 1; }
 .msg-acts .icon-btn { width: 30px; height: 30px; }
+.tag.tool { background: var(--ok-soft); color: var(--ok); }
+.toast { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 9px 16px; border-radius: 10px; font-size: 13.5px; z-index: 70; box-shadow: var(--shadow); max-width: calc(100vw - 32px); }
+.toast a { color: inherit; font-weight: 650; }
+dialog.dlg { border: 1px solid var(--border); border-radius: 16px; background: var(--surface); color: var(--text); padding: 0; width: min(560px, calc(100vw - 32px)); box-shadow: var(--shadow); }
+dialog.dlg::backdrop { background: rgba(0, 0, 0, .35); }
+.dlg form { display: grid; gap: 12px; padding: 18px; }
+.dlg h2 { margin: 0; font-size: 18px; }
+.doclist { max-height: 44vh; overflow: auto; border: 1px solid var(--border); border-radius: 12px; }
+.doclist label { display: flex; gap: 10px; align-items: flex-start; padding: 8px 12px; border-bottom: 1px solid var(--border); cursor: pointer; font-size: 14px; }
+.doclist label:last-child { border-bottom: 0; }
+.doclist label:hover { background: var(--hover); }
+.doclist input { margin-top: 4px; accent-color: var(--accent); }
+.doclist .sub { display: block; font-size: 12px; color: var(--muted); }
+/* notebooks */
+.notes { display: grid; gap: 14px; }
+.note { border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px 16px; background: var(--surface); display: grid; gap: 8px; min-width: 0; }
+.note-head { display: flex; gap: 8px; align-items: flex-start; }
+.note-head h2 { flex: 1; min-width: 0; font-size: 17px; overflow-wrap: anywhere; padding-top: 4px; }
+.note-acts { display: flex; flex: none; }
+.note-acts .icon-btn { width: 32px; height: 32px; }
+.note .about { font-size: 12.5px; color: var(--muted); }
+.note textarea, .add-note textarea { width: 100%; min-height: 140px; resize: vertical; line-height: 1.5; }
+.note .sqlbox, .note .sources { margin-top: 4px; }
+.add-note { border: 1px dashed var(--border); border-radius: var(--radius); padding: 14px 16px; display: grid; gap: 8px; }
 
 .empty { flex: 1; display: grid; place-content: center; text-align: center; gap: 14px; padding: 24px 16px; }
 .empty .logo { width: 48px; height: 48px; border-radius: 14px; margin: 0 auto; }
@@ -159,7 +202,17 @@ progress { width: 100%; height: 6px; accent-color: var(--accent); }
 .composer:focus-within { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
 .composer.drag { border-color: var(--accent); background: var(--accent-soft); }
 .c-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.kb-chip { display: inline-flex; align-items: center; gap: 6px; border: 0; background: var(--accent-soft); color: var(--accent); border-radius: 99px; padding: 3px 10px 3px 8px; font-size: 13px; font-weight: 600; max-width: 100%; min-width: 0; }
+.kb-chips { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; align-items: center; }
+.kb-chip { display: inline-flex; align-items: center; gap: 6px; border: 0; background: var(--accent-soft); color: var(--accent); border-radius: 99px; padding: 3px 6px 3px 8px; font-size: 13px; font-weight: 600; max-width: 100%; min-width: 0; height: 26px; }
+.kb-chip .x { border: 0; background: none; color: inherit; width: 18px; height: 18px; padding: 0; border-radius: 50%; display: inline-grid; place-items: center; flex: none; }
+.kb-chip .x:hover { background: color-mix(in srgb, currentColor 16%, transparent); }
+.kb-chip .x svg { width: 12px; height: 12px; }
+.kb-add { border: 1px dashed var(--border); background: none; color: var(--muted); border-radius: 99px; height: 26px; min-width: 26px; padding: 0 6px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-size: 13px; }
+.kb-add:hover { border-color: var(--accent); color: var(--text); }
+.kb-add.none { border: 0; background: var(--warn-soft); color: var(--warn); font-weight: 600; padding: 0 10px 0 8px; }
+.kb-add svg { width: 15px; height: 15px; }
+.tool-btn { border: 0; background: none; color: var(--muted); height: 34px; padding: 0 10px 0 8px; border-radius: 9px; display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; }
+.tool-btn:hover { background: var(--hover); color: var(--text); }
 .kb-chip.none { background: var(--warn-soft); color: var(--warn); }
 .kb-chip svg { width: 15px; height: 15px; }
 .kb-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -182,6 +235,10 @@ progress { width: 100%; height: 6px; accent-color: var(--accent); }
 .menu button.on, .menu button:hover, .menu a:hover { background: var(--hover); }
 .menu button span:first-of-type { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .menu .meta { margin-left: auto; font-size: 12px; color: var(--faint); white-space: nowrap; }
+.menu .ck { margin-left: auto; color: var(--accent); }
+.menu .two { display: grid; min-width: 0; }
+.menu .two small { color: var(--muted); font-size: 12px; white-space: normal; }
+.pop.menu { position: fixed; bottom: auto; width: min(320px, calc(100vw - 24px)); }
 .menu hr { border: 0; border-top: 1px solid var(--border); margin: 4px 0; }
 
 /* knowledge pages */
@@ -250,6 +307,7 @@ details > summary { cursor: pointer; }
     <nav class="side-nav">
       <a class="side-link" href="#/" data-new-chat><span data-icon="plus"></span>New chat</a>
       <a class="side-link" href="#/knowledge" id="kbLink"><span data-icon="db"></span>Knowledge</a>
+      <a class="side-link" href="#/notebooks" id="nbLink"><span data-icon="book"></span>Notebooks</a>
     </nav>
     <div class="chats" id="chatList" aria-label="Chats"></div>
     <div class="side-foot">
@@ -268,6 +326,7 @@ details > summary { cursor: pointer; }
   </div>
 </div>
 <input type="file" id="filePicker" multiple hidden>
+<dialog class="dlg" id="toolDialog" aria-label="Choose documents"></dialog>
 
 <script>
 const TOKEN = "__TOKEN__";
@@ -275,7 +334,7 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const enc = encodeURIComponent;
 const store = { get(k, d) { try { return localStorage.getItem(k) ?? d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
-const S = { status: null, collections: [], chats: [], chat: null, detail: null, streaming: null, polling: null, indexPoll: null,
+const S = { status: null, collections: [], chats: [], chat: null, detail: null, nb: null, streaming: null, polling: null, indexPoll: null,
             mode: store.get("localrag.mode", "auto"), model: store.get("localrag.model", ""), menu: null, renaming: null };
 
 // ---------- icons ----------
@@ -291,6 +350,12 @@ const P = {
   moon: '<path d="M20 14.5A8 8 0 019.5 4a8 8 0 1010.5 10.5z"/>', auto: '<rect x="3.5" y="4.5" width="17" height="12" rx="2"/><path d="M8.5 20h7M12 16.5V20"/>',
   chat: '<path d="M5 18.5l-1.5 2V6.5A2 2 0 015.5 4.5h13a2 2 0 012 2v9a2 2 0 01-2 2H7z"/>',
   logo: '<path d="M7 8h10M7 12h10M7 16h5"/><circle cx="17" cy="16.5" r="2.2"/>',
+  book: '<path d="M5 5.5A1.5 1.5 0 016.5 4H19v13H6.5A1.5 1.5 0 005 18.5z"/><path d="M5 18.5A1.5 1.5 0 006.5 20H19v-3"/>',
+  bookmark: '<path d="M7 4.5h10v15l-5-3.6-5 3.6z"/>', x: '<path d="M7 7l10 10M17 7L7 17"/>',
+  spark: '<path d="M12 4l1.7 4.6L18.5 10l-4.8 1.6L12 16.5l-1.7-4.9L5.5 10l4.8-1.4z"/><path d="M18 15.5l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z"/>',
+  chart: '<path d="M4.5 4.5v15h15"/><path d="M8 15l3.5-4.5 3 2.5 4.5-6"/>', table: '<rect x="4" y="5" width="16" height="14" rx="2"/><path d="M4 10h16M10 10v9"/>',
+  arrowUp: '<path d="M12 18.5v-13M7 10.5l5-5 5 5"/>', arrowDown: '<path d="M12 5.5v13M7 13.5l5 5 5-5"/>',
+  download: '<path d="M12 4.5v11M7.5 11l4.5 4.5 4.5-4.5M5 19.5h14"/>',
 };
 const icon = (n) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${P[n] || ""}</svg>`;
 const logo = () => `<svg viewBox="0 0 24 24" aria-hidden="true">${P.logo}</svg>`;
@@ -329,11 +394,21 @@ async function api(path, body, raw) {
   if (!r.ok) throw new Error(data.error || r.statusText);
   return data;
 }
+function toast(html, ms = 4500) {
+  document.querySelector(".toast")?.remove();
+  const t = document.createElement("div");
+  t.className = "toast"; t.setAttribute("role", "status"); t.innerHTML = html;
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), ms);
+}
 
+const SETTING_UP = ["checking", "downloading", "starting"];
 async function refreshStatus() {
-  try { S.status = await api("/api/status"); } catch (e) { S.status = { server: false, error: e.message, chat_models: [], installed: [], pulls: {} }; }
-  const st = S.status;
-  $("serverPill").innerHTML = st.server ? '<span class="dot ok"></span><span>Ollama is running</span>' : '<span class="dot bad"></span><span>Ollama is not running</span>';
+  try { S.status = await api("/api/status"); } catch (e) { S.status = { server: false, error: e.message, chat_models: [], installed: [], pulls: {}, ollama: { state: "error", message: e.message } }; }
+  const st = S.status, o = st.ollama || {};
+  $("serverPill").innerHTML = st.server ? '<span class="dot ok"></span><span>Ollama is running</span>'
+    : SETTING_UP.includes(o.state) ? `<span class="dot"></span><span>${esc(o.state === "downloading" ? "Downloading Ollama" : "Starting Ollama")}…</span>`
+    : '<span class="dot bad"></span><span>Ollama is not running</span>';
   const models = st.chat_models.length ? st.chat_models : ["No chat model yet"];
   const want = [S.model, st.recommended].find((m) => m && st.chat_models.includes(m)) || models[0];
   S.model = st.chat_models.length ? want : "";
@@ -341,7 +416,8 @@ async function refreshStatus() {
   $("modelSelect").disabled = !st.chat_models.length;
   sizeModelPick();
   renderBanners();
-  if (Object.values(st.pulls || {}).some((p) => p.state === "running")) setTimeout(refreshStatus, 1500);
+  clearTimeout(S.statusTimer);
+  if (Object.values(st.pulls || {}).some((p) => p.state === "running") || (!st.server && SETTING_UP.includes(o.state))) S.statusTimer = setTimeout(refreshStatus, 1000);
 }
 $("modelSelect").onchange = (e) => { S.model = e.target.value; store.set("localrag.model", S.model); sizeModelPick(); };
 function sizeModelPick() {  // a select is as wide as its longest option; fit it to the chosen one instead
@@ -354,32 +430,42 @@ function sizeModelPick() {  // a select is as wide as its longest option; fit it
 }
 
 const hasModel = (name) => S.status.installed.some((m) => m === name || m === name + ":latest");
+const pct = (a, b) => (b ? Math.round((100 * a) / b) : 0);
 function pullBanner(model, size, why) {
   const p = S.status.pulls?.[model];
-  if (p?.state === "running") {
-    const pct = p.total ? Math.round((100 * p.completed) / p.total) : 0;
-    return `<div class="banner"><div class="grow"><b>Downloading ${esc(model)}…</b> <span class="muted small">${esc(p.status)}</span><progress max="100" value="${pct}"></progress></div></div>`;
-  }
+  if (p?.state === "running") return `<div class="banner"><div class="grow"><b>Downloading ${esc(model)}…</b> <span class="muted small">${esc(p.status)}</span><progress max="100" value="${pct(p.completed, p.total)}"></progress></div></div>`;
   const err = p?.state === "error" ? `<div class="small err">${esc(p.status)}</div>` : "";
   return `<div class="banner"><div class="grow">${why}${err}</div><button class="btn primary" data-pull="${esc(model)}">Download ${esc(model)} (${esc(size)})</button></div>`;
 }
 function renderBanners() {
-  const st = S.status, out = [];
-  if (!st.server) out.push(`<div class="banner bad"><div class="grow"><b>Ollama is not running.</b> Open the Ollama app, then check again. No Ollama yet? It is free from <b>ollama.com/download</b>.</div><button class="btn" data-recheck>Check again</button></div>`);
-  else {
-    if (!hasModel(st.embed_model)) out.push(pullBanner(st.embed_model, "about 620 MB", "<b>One-time step: download the search model.</b> It lets questions find the right passages, on this computer."));
-    if (!st.chat_models.length) out.push(pullBanner(st.recommended, st.recommended_size, `<b>Download a chat model</b> to write the answers. ${esc(st.recommended)} suits this computer (${st.ram_gb} GB of memory).`));
+  const st = S.status, o = st.ollama || {}, out = [];
+  if (!st.server) {
+    if (o.state === "downloading") out.push(`<div class="banner"><div class="grow"><b>Setting up Ollama, which runs the models (one time).</b> <span class="muted small">From ${esc(o.source)}: ${fmtSize(o.done)} of ${fmtSize(o.total)}</span><progress max="100" value="${pct(o.done, o.total)}"></progress></div></div>`);
+    else if (SETTING_UP.includes(o.state)) out.push(`<div class="banner"><div class="grow"><b>${esc(o.message)}…</b></div></div>`);
+    else out.push(`<div class="banner bad"><div class="grow"><b>Ollama is not running.</b> ${esc(o.message && o.state === "error" ? o.message : "")}</div><button class="btn" data-start-ollama>Try again</button></div>`);
+  } else {
+    const needEmbed = !hasModel(st.embed_model), needChat = !st.chat_models.length;
+    const pulling = Object.values(st.pulls || {}).some((p) => p.state === "running");
+    if (needEmbed && needChat && !pulling)
+      out.push(`<div class="banner"><div class="grow"><b>One-time setup: download the two AI models.</b> A search model (${esc(st.embed_model)}, 620 MB) finds passages; a chat model (${esc(st.recommended)}, ${esc(st.recommended_size)}) writes answers. ${esc(st.recommended)} suits this computer's ${st.ram_gb} GB of memory. Both stay on this computer.</div><button class="btn primary" data-pull-both>Download both</button></div>`);
+    else {
+      if (needEmbed) out.push(pullBanner(st.embed_model, "about 620 MB", "<b>One-time step: download the search model.</b> It lets questions find the right passages, on this computer."));
+      if (needChat) out.push(pullBanner(st.recommended, st.recommended_size, `<b>Download a chat model</b> to write the answers. ${esc(st.recommended)} suits this computer (${st.ram_gb} GB of memory).`));
+    }
   }
   $("banners").innerHTML = out.join("");
 }
 $("banners").onclick = async (e) => {
-  const pull = e.target.closest("[data-pull]");
-  if (pull) { try { await api("/api/pull", { model: pull.dataset.pull }); } catch (err) { alert(err.message); } setTimeout(refreshStatus, 400); }
-  if (e.target.closest("[data-recheck]")) refreshStatus();
+  const pull = e.target.closest("[data-pull]"), both = e.target.closest("[data-pull-both]");
+  const models = both ? [S.status.embed_model, S.status.recommended] : pull ? [pull.dataset.pull] : [];
+  for (const model of models) { try { await api("/api/pull", { model }); } catch (err) { alert(err.message); } }
+  if (models.length) setTimeout(refreshStatus, 400);
+  if (e.target.closest("[data-start-ollama]")) { await api("/api/ollama/start", {}).catch(() => {}); setTimeout(refreshStatus, 300); }
 };
 
 async function refreshCollections() { S.collections = await api("/api/collections"); }
 const collectionInfo = (name) => S.collections.find((c) => c.name === name);
+const listNames = (names) => names.length <= 2 ? names.join(" and ") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 
 // ---------- chat list ----------
 async function refreshChats() {
@@ -405,7 +491,7 @@ function renderChatList() {
     const title = c.title || "New chat";
     html += S.renaming === c.id
       ? `<div class="chat-item on"><input id="renameInput" value="${esc(title)}" aria-label="Chat name" data-id="${esc(c.id)}"></div>`
-      : `<div class="chat-item ${c.id === current ? "on" : ""}"><a href="#/chat/${enc(c.id)}" title="${esc(title)}">${esc(title)}</a><span class="acts"><button class="icon-btn" data-rename="${esc(c.id)}" title="Rename" aria-label="Rename chat">${icon("pencil")}</button><button class="icon-btn" data-del="${esc(c.id)}" title="Delete" aria-label="Delete chat">${icon("trash")}</button></span></div>`;
+      : `<div class="chat-item ${c.id === current && parseHash().page === "chat" ? "on" : ""}"><a href="#/chat/${enc(c.id)}" title="${esc(title)}">${esc(title)}</a><span class="acts"><button class="icon-btn" data-rename="${esc(c.id)}" title="Rename" aria-label="Rename chat">${icon("pencil")}</button><button class="icon-btn" data-del="${esc(c.id)}" title="Delete" aria-label="Delete chat">${icon("trash")}</button></span></div>`;
   }
   $("chatList").innerHTML = html;
   const input = $("renameInput");
@@ -429,7 +515,7 @@ $("chatList").onclick = async (e) => {
   if (ren) { S.renaming = ren.dataset.rename; renderChatList(); return; }
   if (del) {
     const c = S.chats.find((x) => x.id === del.dataset.del);
-    if (!confirm(`Delete the chat "${c?.title || "New chat"}"? This cannot be undone.`)) return;
+    if (!confirm(`Delete the chat "${c?.title || "New chat"}"? This cannot be undone. Answers saved to a notebook stay there.`)) return;
     await api(`/api/chats/${enc(del.dataset.del)}/delete`, {}).catch((err) => alert(err.message));
     if (S.chat?.id === del.dataset.del) { S.chat = null; if (location.hash === "#/") route(); else location.hash = "#/"; }
     refreshChats();
@@ -451,9 +537,12 @@ function parseHash() {
 async function route() {
   const r = parseHash();
   clearTimeout(S.polling);
+  closeMenu(); closePop();
   $("app").classList.remove("open");
   $("kbLink").classList.toggle("on", r.page === "knowledge");
+  $("nbLink").classList.toggle("on", r.page === "notebooks");
   if (r.page === "knowledge") { renderChatList(); return r.arg ? showCollection(r.arg) : showKnowledge(); }
+  if (r.page === "notebooks") { renderChatList(); return r.arg ? showNotebook(r.arg) : showNotebooks(); }
   $("view").dataset.collection = "";
   if (r.page === "chat" && r.arg) {
     if (S.chat?.id !== r.arg) {
@@ -461,15 +550,24 @@ async function route() {
       catch (e) { location.hash = "#/"; return; }
     }
   } else if (!S.chat || S.chat.id) {
-    S.chat = { id: null, title: "", collection: defaultCollection(), messages: [] };
+    S.chat = { id: null, title: "", collections: defaultCollections(), messages: [] };
   }
   renderChatList();
   showChat();
 }
 addEventListener("hashchange", route);
-function defaultCollection() {
-  const saved = store.get("localrag.collection", "");
-  return collectionInfo(saved) ? saved : S.collections[0]?.name || "";
+function defaultCollections() {
+  let saved = [];
+  try { saved = JSON.parse(store.get("localrag.collections", "[]")); } catch (e) {}
+  saved = (Array.isArray(saved) ? saved : []).filter((n) => collectionInfo(n));
+  return saved.length ? saved : S.collections[0] ? [S.collections[0].name] : [];
+}
+function setCollections(names) {
+  S.chat.collections = [...new Set(names)];
+  store.set("localrag.collections", JSON.stringify(S.chat.collections));
+  if (S.chat.id) api(`/api/chats/${enc(S.chat.id)}/collection`, { collections: S.chat.collections }).catch(() => {});
+  renderComposer();
+  if (!S.chat.messages.length) renderThread();
 }
 
 // ---------- markdown ----------
@@ -515,10 +613,279 @@ function markdown(text) {
   return out;
 }
 
+// ---------- charts ----------
+// A query result becomes a line chart (a year or date column plus number columns, or one category column of up
+// to four groups) or a bar chart (one category column and a number column, up to 30 rows). Anything else stays
+// a table. One y-axis only: a series on a much smaller scale is left to the table, with a note saying so.
+const SERIES = ["var(--s1)", "var(--s2)", "var(--s3)", "var(--s4)"];
+const EXPORT = { s: ["#2a78d6", "#eb6834", "#1baf7a", "#eda100"], grid: "#e8ecee", axis: "#c9d0d5", text: "#182026", muted: "#5c6873", surface: "#ffffff" };
+const SCREEN = { s: SERIES, grid: "var(--grid)", axis: "var(--axis)", text: "var(--text)", muted: "var(--muted)", surface: "var(--surface)" };
+const CHARTS = {};
+const short = (s, n) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
+function fullNum(v) { return Number.isInteger(v) ? v.toLocaleString() : v.toLocaleString(undefined, { maximumFractionDigits: 2 }); }
+function compact(v) {
+  const a = Math.abs(v), f = (x, u) => (Math.round(x * 10) / 10).toLocaleString() + u;
+  return a >= 1e9 ? f(v / 1e9, "B") : a >= 1e6 ? f(v / 1e6, "M") : a >= 1e4 ? f(v / 1e3, "K") : fullNum(v);
+}
+function chartSpec(columns, rows) {
+  if (!rows || rows.length < 2 || rows.length > 500) return null;
+  const idx = columns.map((_, k) => k);
+  const nums = idx.filter((k) => rows.some((r) => typeof r[k] === "number") && rows.every((r) => r[k] === null || typeof r[k] === "number"));
+  const isYear = (k) => nums.includes(k) && rows.every((r) => r[k] === null || (Number.isInteger(r[k]) && r[k] >= 1800 && r[k] <= 2100));
+  const isDate = (k) => rows.every((r) => typeof r[k] === "string" && /^\d{4}-\d{2}(-\d{2})?([ T].*)?$/.test(r[k]));
+  const texts = idx.filter((k) => !nums.includes(k));
+  let x = idx.find((k) => isYear(k) && /year|yr/i.test(columns[k]));
+  if (x === undefined) x = idx.find(isDate);
+  if (x === undefined) x = idx.find(isYear);
+  const ordered = x !== undefined, date = ordered && isDate(x);
+  if (!ordered) x = texts[0];
+  if (x === undefined) return null;
+  const ys = nums.filter((k) => k !== x && !isYear(k));
+  if (!ys.length) return null;
+  const xv = (r) => (date ? Date.parse(r[x].slice(0, 10)) : ordered ? r[x] : String(r[x] ?? ""));
+  const groups = texts.filter((k) => k !== x);
+  let series;
+  if (ordered && groups.length === 1 && ys.length === 1) {  // long format: one line per group
+    const g = groups[0], names = [...new Set(rows.map((r) => String(r[g] ?? "")))];
+    if (names.length > 4) return null;
+    series = names.map((name) => ({ name, points: rows.filter((r) => String(r[g] ?? "") === name && r[ys[0]] !== null && r[x] !== null).map((r) => [xv(r), r[ys[0]], String(r[x])]) }));
+  } else if (!groups.length || !ordered) {
+    series = ys.slice(0, 4).map((k) => ({ name: columns[k], points: rows.filter((r) => r[k] !== null && r[x] !== null).map((r) => [xv(r), r[k], String(r[x])]) }));
+  } else return null;
+  series = series.filter((s) => s.points.length);
+  if (!series.length) return null;
+  let note = "";
+  const peak = (s) => Math.max(...s.points.map((p) => Math.abs(p[1])));
+  if (series.length > 1) {
+    const top = Math.max(...series.map(peak)), kept = series.filter((s) => peak(s) >= top / 10);
+    if (kept.length < series.length) note = `${listNames(series.filter((s) => !kept.includes(s)).map((s) => s.name))}: on a much smaller scale, so only in the table.`;
+    series = kept;
+  }
+  if (ordered) {
+    series.forEach((s) => s.points.sort((a, b) => a[0] - b[0]));
+    if (!series.some((s) => s.points.length > 1)) return null;
+    return { type: "line", series, date, xName: columns[x], note };
+  }
+  if (series[0].points.length > 30) return null;
+  if (series.length > 1) note = `Charted ${series[0].name}; the other columns are in the table.`;
+  return { type: "bar", series: [series[0]], xName: columns[x], note };
+}
+function niceTicks(lo, hi, n) {
+  if (lo === hi) { lo -= Math.abs(lo) * 0.1 || 1; hi += Math.abs(hi) * 0.1 || 1; }
+  const span = hi - lo, mag = 10 ** Math.floor(Math.log10(span / n));
+  const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => span / s <= n) || 10 * mag;
+  const out = [];
+  for (let v = Math.floor(lo / step) * step; v <= Math.ceil(hi / step) * step + step / 2; v += step) out.push(+v.toPrecision(12));
+  return out;
+}
+function xTicks(lo, hi, date) {
+  if (!date) {
+    const span = hi - lo || 1, step = [1, 2, 5, 10, 20, 25, 50, 100, 250, 500, 1000].find((s) => span / s <= 8) || Math.ceil(span / 8);
+    const out = [];
+    for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) out.push(v);
+    return out.length ? out : [lo];
+  }
+  const y0 = new Date(lo).getUTCFullYear(), y1 = new Date(hi).getUTCFullYear(), out = [];
+  if (y1 - y0 >= 2) {
+    const step = [1, 2, 5, 10, 20].find((s) => (y1 - y0) / s <= 8) || 25;
+    for (let y = Math.ceil(y0 / step) * step; y <= y1; y += step) { const t = Date.UTC(y, 0, 1); if (t >= lo && t <= hi) out.push(t); }
+    return out.length ? out : [lo];
+  }
+  const months = (y1 - y0) * 12 + new Date(hi).getUTCMonth() - new Date(lo).getUTCMonth(), step = Math.max(1, Math.ceil(months / 6));
+  const d = new Date(Date.UTC(y0, new Date(lo).getUTCMonth(), 1));
+  if (d.getTime() < lo) d.setUTCMonth(d.getUTCMonth() + 1);
+  for (; d.getTime() <= hi; d.setUTCMonth(d.getUTCMonth() + step)) out.push(d.getTime());
+  return out.length ? out : [lo];
+}
+function xLabel(v, spec, spanYears) {
+  if (!spec.date) return Number.isInteger(v) && v >= 1800 && v <= 2100 ? String(v) : fullNum(v);
+  return spanYears >= 2 ? String(new Date(v).getUTCFullYear()) : new Date(v).toLocaleDateString(undefined, { month: "short", year: "numeric", timeZone: "UTC" });
+}
+const T = (x, y, text, c, anchor = "start", extra = "") => `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="${anchor}" style="fill:${c}" ${extra}>${esc(text)}</text>`;
+function legend(spec, C, W) {
+  if (spec.series.length < 2) return "";
+  let x = 0, out = "";
+  for (const [k, s] of spec.series.entries()) {
+    const name = short(s.name, 28);
+    out += `<rect x="${x}" y="7" width="14" height="2" rx="1" style="fill:${C.s[k]}"/>` + T(x + 20, 12, name, C.text);
+    x += 20 + name.length * 6.6 + 18;
+  }
+  return out;
+}
+function chartSVG(spec, id, paint) {
+  const C = paint === "export" ? EXPORT : SCREEN, exp = paint === "export";
+  const body = spec.type === "line" ? lineChart(spec, C, id, exp) : barChart(spec, C, id, exp);
+  const [W, H, inner, label] = body;
+  const attrs = exp ? `xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" font-family="system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="11.5"` : `font-size="11.5"`;
+  return `<svg viewBox="0 0 ${W} ${H}" ${attrs} role="img" aria-label="${esc(label)}" data-chart="${esc(id)}" tabindex="0">${exp ? `<rect width="${W}" height="${H}" fill="${C.surface}"/>` : ""}${inner}</svg>`;
+}
+function lineChart(spec, C, id, exp) {
+  const W = 680, H = 280, series = spec.series, all = series.flatMap((s) => s.points);
+  let xmin = Math.min(...all.map((p) => p[0])), xmax = Math.max(...all.map((p) => p[0]));
+  if (xmin === xmax) { xmin -= 1; xmax += 1; }
+  let ymin = Math.min(...all.map((p) => p[1])), ymax = Math.max(...all.map((p) => p[1]));
+  if (ymin > 0 && ymin <= ymax * 0.5) ymin = 0;
+  const yt = niceTicks(ymin, ymax, 5), y0 = yt[0], y1 = yt[yt.length - 1];
+  const big = Math.max(...yt.map(Math.abs)) >= 1e4, yfmt = (v) => (big ? compact(v) : fullNum(v));
+  const ends = series.map((s) => s.points[s.points.length - 1]);
+  const endText = (k) => (series.length > 1 ? short(series[k].name, 14) + " " : "") + compact(ends[k][1]);
+  const top = series.length > 1 ? 34 : 12, bottom = 26;
+  const left = Math.max(...yt.map((v) => yfmt(v).length)) * 6.8 + 14;
+  const right = Math.min(150, Math.max(...series.map((_, k) => endText(k).length)) * 6.6 + 16);
+  const X = (v) => left + ((v - xmin) / (xmax - xmin)) * (W - left - right);
+  const Y = (v) => top + (1 - (v - y0) / (y1 - y0)) * (H - top - bottom);
+  const spanYears = spec.date ? (xmax - xmin) / 3.156e10 : 0;
+  let g = `<g transform="translate(${left},0)">${legend(spec, C, W)}</g>`;
+  for (const v of yt) g += `<line x1="${left}" x2="${W - right}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" style="stroke:${v === y0 ? C.axis : C.grid}" stroke-width="1"/>` + T(left - 8, Y(v) + 4, yfmt(v), C.muted, "end");
+  for (const v of xTicks(xmin, xmax, spec.date)) g += T(X(v), H - 8, xLabel(v, spec, spanYears), C.muted, "middle");
+  series.forEach((s, k) => {
+    if (s.points.length > 1) g += `<path d="${s.points.map((p, j) => `${j ? "L" : "M"}${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join("")}" fill="none" style="stroke:${C.s[k]}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+    const e = ends[k];
+    g += `<circle cx="${X(e[0]).toFixed(1)}" cy="${Y(e[1]).toFixed(1)}" r="4" style="fill:${C.s[k]};stroke:${C.surface}" stroke-width="2"/>`;
+  });
+  const ys = ends.map((e) => Y(e[1])).sort((a, b) => a - b);
+  if (ys.every((y, j) => !j || y - ys[j - 1] >= 13)) ends.forEach((e, k) => (g += T(X(e[0]) + 9, Y(e[1]) + 4, endText(k), C.text)));
+  if (!exp) {
+    g += `<line class="xh" x1="0" x2="0" y1="${top}" y2="${H - bottom}" style="stroke:${C.axis};visibility:hidden" stroke-width="1"/>`;
+    g += `<g class="hl"></g><rect class="hit" x="${left}" y="${top}" width="${W - left - right}" height="${H - top - bottom}" fill="transparent"/>`;
+    CHARTS[id] = { spec, X, Y, C, xs: [...new Set(all.map((p) => p[0]))].sort((a, b) => a - b) };
+  }
+  const label = `Line chart of ${listNames(series.map((s) => s.name))} by ${spec.xName}, ${all.length} points. The table shows every value.`;
+  return [W, H, g, label];
+}
+function barChart(spec, C, id, exp) {
+  const s = spec.series[0], pts = s.points, row = 28, top = 6, bottom = 24, W = 680;
+  const labelW = Math.min(210, Math.max(...pts.map((p) => short(p[2], 30).length)) * 6.6 + 14);
+  const vals = pts.map((p) => p[1]), valW = Math.max(...vals.map((v) => compact(v).length)) * 6.8 + 14;
+  const xt = niceTicks(Math.min(0, ...vals), Math.max(0, ...vals), 4), t0 = xt[0], t1 = xt[xt.length - 1];
+  const X = (v) => labelW + ((v - t0) / (t1 - t0)) * (W - labelW - valW), H = top + pts.length * row + bottom, base = X(0);
+  let g = "";
+  for (const v of xt) g += `<line x1="${X(v).toFixed(1)}" x2="${X(v).toFixed(1)}" y1="${top}" y2="${H - bottom}" style="stroke:${v === 0 ? C.axis : C.grid}" stroke-width="1"/>` + T(X(v), H - 8, compact(v), C.muted, "middle");
+  pts.forEach((p, i) => {
+    const y = top + i * row + (row - 16) / 2, end = X(p[1]), h = 16, r = Math.min(4, Math.abs(end - base));
+    const d = end >= base
+      ? `M${base},${y}H${end - r}Q${end},${y} ${end},${y + r}V${y + h - r}Q${end},${y + h} ${end - r},${y + h}H${base}Z`
+      : `M${base},${y}H${end + r}Q${end},${y} ${end},${y + r}V${y + h - r}Q${end},${y + h} ${end + r},${y + h}H${base}Z`;
+    g += `<path d="${d}" style="fill:${C.s[0]}" data-bar="${i}"/>`;
+    g += T(labelW - 8, y + 12, short(p[2], 30), C.text, "end");
+    g += T(end + (p[1] >= 0 ? 6 : -6), y + 12, compact(p[1]), C.muted, p[1] >= 0 ? "start" : "end");
+  });
+  if (!exp) {
+    pts.forEach((p, i) => (g += `<rect class="hit" data-bar="${i}" x="0" y="${top + i * row}" width="${W}" height="${row}" fill="transparent"/>`));
+    CHARTS[id] = { spec, C, bars: pts };
+  }
+  return [W, H, g, `Bar chart of ${s.name} for ${pts.length} values of ${spec.xName}. The table shows every value.`];
+}
+function chartPoint(svg, e) {
+  const pt = svg.createSVGPoint();
+  pt.x = e.clientX; pt.y = e.clientY;
+  return pt.matrixTransform(svg.getScreenCTM().inverse());
+}
+function showTip(svg, e, html) {
+  const wrap = svg.parentElement;
+  let tip = wrap.querySelector(".tip");
+  if (!tip) { tip = document.createElement("div"); tip.className = "tip"; wrap.appendChild(tip); }
+  tip.innerHTML = html;
+  const box = wrap.getBoundingClientRect();
+  let x = e.clientX - box.left + 14, y = e.clientY - box.top + 12;
+  if (x + tip.offsetWidth > box.width - 4) x = e.clientX - box.left - tip.offsetWidth - 14;
+  tip.style.left = Math.max(4, x) + "px"; tip.style.top = Math.min(y, box.height - tip.offsetHeight - 4) + "px";
+}
+function hideTips() {
+  document.querySelectorAll(".chart .tip").forEach((t) => t.remove());
+  document.querySelectorAll(".chart .xh").forEach((l) => (l.style.visibility = "hidden"));
+  document.querySelectorAll(".chart .hl").forEach((h) => (h.innerHTML = ""));
+  document.querySelectorAll(".chart path[data-bar]").forEach((b) => (b.style.opacity = ""));
+}
+document.addEventListener("pointermove", (e) => {
+  const svg = e.target.closest?.("svg[data-chart]");
+  if (!svg) { if (document.querySelector(".chart .tip")) hideTips(); return; }
+  const c = CHARTS[svg.dataset.chart];
+  if (!c) return;
+  if (c.bars) {
+    const hit = e.target.closest("[data-bar]");
+    svg.querySelectorAll("path[data-bar]").forEach((b) => (b.style.opacity = hit && b.dataset.bar === hit.dataset.bar ? "0.8" : ""));
+    if (!hit) return;
+    const p = c.bars[+hit.dataset.bar];
+    showTip(svg, e, `<span class="tx">${esc(p[2])}</span><b>${esc(fullNum(p[1]))}</b>`);
+    return;
+  }
+  const at = chartPoint(svg, e);
+  const x = c.xs.reduce((best, v) => (Math.abs(c.X(v) - at.x) < Math.abs(c.X(best) - at.x) ? v : best), c.xs[0]);
+  const line = svg.querySelector(".xh");
+  line.setAttribute("x1", c.X(x)); line.setAttribute("x2", c.X(x)); line.style.visibility = "visible";
+  let dots = "", rows = "", label = "";
+  c.spec.series.forEach((s, k) => {
+    const p = s.points.find((q) => q[0] === x);
+    if (!p) return;
+    label = p[2];
+    dots += `<circle cx="${c.X(p[0])}" cy="${c.Y(p[1])}" r="4" style="fill:${c.C.s[k]};stroke:${c.C.surface}" stroke-width="2"/>`;
+    rows += `<span class="tr"><span class="key" style="background:${c.C.s[k]}"></span><b>${esc(fullNum(p[1]))}</b>${c.spec.series.length > 1 ? `<span class="n">${esc(s.name)}</span>` : ""}</span>`;
+  });
+  svg.querySelector(".hl").innerHTML = dots;
+  showTip(svg, e, `<span class="tx">${esc(label)}</span>${rows}`);
+});
+document.addEventListener("pointerleave", hideTips);
+function chartPNG(spec) {  // for Word and Markdown exports: the same chart, light colours, at twice the size
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement("canvas");
+      c.width = img.width * 2; c.height = img.height * 2;
+      const ctx = c.getContext("2d");
+      ctx.scale(2, 2); ctx.drawImage(img, 0, 0);
+      resolve(c.toDataURL("image/png"));
+    };
+    img.onerror = () => resolve(null);
+    img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(chartSVG(spec, "export", "export"));
+  });
+}
+
+// ---------- answers: result, sources, message ----------
+// An answer is shown in a chat (ref "m:<index>") or a notebook (ref "n:<note id>"); both use these.
+function lookup(ref) {
+  const [k, v] = (ref || "").split(":");
+  return k === "m" ? S.chat?.messages[+v] : k === "n" ? S.nb?.notes.find((n) => n.id === +v) : null;
+}
+function redraw(ref) { const [k, v] = ref.split(":"); if (k === "m") updateMessage(+v); else redrawNote(+v); }
+function fmtCell(v) {
+  if (v === null || v === undefined) return "";
+  if (typeof v === "number") return Number.isInteger(v) ? (Math.abs(v) >= 10000 ? v.toLocaleString() : String(v)) : v.toLocaleString(undefined, { maximumFractionDigits: 6 });
+  return String(v);
+}
+function renderResult(m, ref) {
+  const s = m.meta.sql, query = `<details class="sqlq" ${m.ui?.sqlClosed ? "" : "open"}><summary>SQL query</summary><pre>${esc(s.sql)}</pre></details>`;
+  if (!s.rows) return `<div class="sqlbox"><div class="sqlbar"><span class="lbl">${icon("db")}The query did not answer this</span></div><div class="rowcount err">${esc(s.error || "")}</div>${query}</div>`;
+  const spec = chartSpec(s.columns, s.rows), view = spec && m.ui?.view !== "table" ? "chart" : "table", n = s.rows.length;
+  const tabs = spec ? `<span class="vtabs" role="tablist" aria-label="Show the result as">${[["chart", "Chart"], ["table", "Table"]].map(([v, l]) => `<button type="button" role="tab" aria-selected="${view === v}" data-view="${v}">${icon(v)}${l}</button>`).join("")}</span>` : "";
+  let body;
+  if (view === "chart") body = `<div class="chart">${chartSVG(spec, ref, "screen")}</div>${spec.note ? `<div class="rowcount">${esc(spec.note)}</div>` : ""}`;
+  else {
+    const rows = s.rows.slice(0, 50);
+    const numeric = s.columns.map((_, k) => rows.length && rows.every((r) => r[k] === null || typeof r[k] === "number"));
+    body = `<div class="result"><table><thead><tr>${s.columns.map((c, k) => `<th class="${numeric[k] ? "num" : ""}">${esc(c)}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((v) => `<td class="${typeof v === "number" ? "num" : ""}">${esc(fmtCell(v))}</td>`).join("")}</tr>`).join("")}</tbody></table></div>${n > 50 ? '<div class="rowcount">First 50 rows shown</div>' : ""}`;
+  }
+  return `<div class="sqlbox"><div class="sqlbar"><span class="lbl">${icon("db")}Query result · ${n}${s.more ? "+" : ""} row${n === 1 ? "" : "s"}</span>${tabs}</div>${body}${query}</div>`;
+}
+function renderSources(m) {
+  const src = m.meta.sources || [];
+  if (!src.length) return "";
+  const many = new Set(src.map((s) => s.collection).filter(Boolean)).size > 1;
+  const open = m.ui?.src, cur = src.find((s) => s.n === open);
+  const label = (s) => `${esc(s.file)}${s.where ? ` · ${esc(s.where)}` : ""}`;
+  const oneFile = src.length > 1 && src.every((s) => s.file === src[0].file);  // a paper tool: tell the passages apart
+  const chipText = (s) => (!oneFile ? label(s) : esc(s.where || `“${s.text.split(/\s+/).slice(0, 6).join(" ")}…”`));
+  return `<div class="sources">${oneFile ? `<div class="muted small">From ${esc(src[0].file)}</div>` : ""}<div class="src-chips">${src.map((s) => `<button class="src-chip ${s.n === open ? "on" : ""}" data-src="${s.n}" title="${label(s)}${many ? ` (${esc(s.collection)})` : ""}"><span class="n">${s.n}</span><span class="f">${chipText(s)}</span></button>`).join("")}</div>
+    ${cur ? `<div class="src-panel"><div class="t">[${cur.n}] ${label(cur)}${cur.collection ? ` <span class="muted small">in ${esc(cur.collection)}</span>` : ""}</div><div class="x">${esc(cur.text)}</div></div>` : ""}</div>`;
+}
+
 // ---------- chat view ----------
 const MODES = [["auto", "Auto", "SQL for how much / how many questions about your tables, passages for the rest"],
                ["documents", "Documents", "Always answer from passages, with citations"],
                ["tables", "Tables (SQL)", "Always answer with a SQL query over your tables"]];
+const TOOLS = [["summarize", "Summarize a document", "Its aim, data, methods, main findings and limits, with the passages it read"],
+               ["extract", "Make a table of several", "One row per document: aim, data, methods, findings, limits"],
+               ["compare", "Compare documents", "That table, then where they agree, where they differ, and the gaps"]];
 function showChat() {
   $("view").innerHTML = `
     <div class="thread" id="thread"></div>
@@ -527,15 +894,16 @@ function showChat() {
       <div class="menu" id="kbMenu" hidden></div>
       <form class="composer" id="composer">
         <div class="c-top">
-          <button type="button" class="kb-chip" id="kbChip" aria-haspopup="true" title="Collection to ask about"></button>
+          <div class="kb-chips" id="kbChips" aria-label="Collections to ask about"></div>
           <div class="seg" role="radiogroup" aria-label="Answer from">
             ${MODES.map(([v, l, t]) => `<label title="${t}"><input type="radio" name="mode" value="${v}" ${S.mode === v ? "checked" : ""}>${l}</label>`).join("")}
           </div>
         </div>
         <textarea id="question" rows="1" placeholder="Ask about your files" aria-label="Message"></textarea>
         <div class="c-bottom">
-          <button type="button" class="icon-btn" id="attachBtn" title="Add files to this collection" aria-label="Add files">${icon("clip")}</button>
-          <span class="c-hint">Type # to pick a collection · Enter to send, Shift+Enter for a new line</span>
+          <button type="button" class="icon-btn" id="attachBtn" title="Add files" aria-label="Add files">${icon("clip")}</button>
+          <button type="button" class="tool-btn" id="toolsBtn" aria-haspopup="true" title="Summarize, tabulate or compare documents">${icon("spark")}<span>Tools</span></button>
+          <span class="c-hint">Type # to add a collection · Enter to send, Shift+Enter for a new line</span>
           <button type="submit" class="send" id="sendBtn" aria-label="Send">${icon("up")}</button>
         </div>
       </form>
@@ -548,10 +916,14 @@ function showChat() {
   if (S.indexPoll) pollIndex(S.indexPoll);
 }
 
+const chosen = () => S.chat.collections.map(collectionInfo).filter(Boolean);
 function suggestions() {
-  const c = collectionInfo(S.chat.collection);
+  const cs = chosen();
+  if (cs.some((c) => c.name === "Maine Ocean Accounts"))
+    return [["Trend", "How did the value of Maine lobster landings change from 2010 to 2020?"], ["Find", "Which datasets cover coastal employment, and what are their landmines?"],
+            ["Explain", "How do the NOEP and ENOW employment numbers differ?"], ["Count", "How many series does each dataset have?"]];
   const list = [["Summarize", "What are the main topics in these files?"], ["Find", "Which files mention "]];
-  if (c?.tables) list.push(["Count", "How many rows are in the biggest table?"], ["Trend", "How did the totals change by year since 2015?"]);
+  if (cs.some((c) => c.tables)) list.push(["Count", "How many rows are in the biggest table?"], ["Trend", "How did the totals change by year since 2015?"]);
   return list;
 }
 function renderThread(jump) {
@@ -559,12 +931,13 @@ function renderThread(jump) {
   if (!th) return;
   const msgs = S.chat.messages;
   if (!msgs.length) {
-    const c = collectionInfo(S.chat.collection);
+    const cs = chosen();
+    const passages = cs.reduce((a, c) => a + c.chunks, 0), tables = cs.reduce((a, c) => a + c.tables, 0);
     const sub = !S.collections.length ? `First make a collection of your files in <a href="#/knowledge">Knowledge</a>.`
-      : c ? `Asking about <b>${esc(c.name)}</b>: ${c.chunks.toLocaleString()} passages${c.tables ? ` and ${c.tables} tables` : ""}.`
+      : cs.length ? `Asking about <b>${esc(listNames(cs.map((c) => c.name)))}</b>: ${passages.toLocaleString()} passages${tables ? ` and ${tables} tables` : ""}.`
       : "Pick a collection below to ask about.";
     th.innerHTML = `<div class="empty"><span class="logo">${logo()}</span><h1>What would you like to know?</h1><p class="muted">${sub}</p>
-      ${c ? `<div class="suggest">${suggestions().map(([t, q]) => `<button type="button" data-suggest="${esc(q)}"><b>${t}</b>${esc(q)}</button>`).join("")}</div>` : ""}</div>`;
+      ${cs.length ? `<div class="suggest">${suggestions().map(([t, q]) => `<button type="button" data-suggest="${esc(q)}"><b>${t}</b>${esc(q)}</button>`).join("")}</div>` : ""}</div>`;
     th.style.display = "grid";
     return;
   }
@@ -581,59 +954,36 @@ function updateMessage(i) {
   el.outerHTML = renderMessage(S.chat.messages[i], i);
   if (stick) toBottom();
 }
-
-function fmtCell(v) {
-  if (v === null || v === undefined) return "";
-  if (typeof v === "number") return Number.isInteger(v) ? (Math.abs(v) >= 10000 ? v.toLocaleString() : String(v)) : v.toLocaleString(undefined, { maximumFractionDigits: 6 });
-  return String(v);
-}
-function renderSQL(m, i) {
-  const s = m.meta.sql;
-  let body = `<div class="rowcount err">${esc(s.error || "")}</div>`;
-  if (s.rows) {
-    const rows = s.rows.slice(0, 50), n = s.rows.length;
-    const numeric = s.columns.map((_, k) => rows.length && rows.every((r) => r[k] === null || typeof r[k] === "number"));
-    body = `<div class="result"><table><thead><tr>${s.columns.map((c, k) => `<th class="${numeric[k] ? "num" : ""}">${esc(c)}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((v) => `<td class="${typeof v === "number" ? "num" : ""}">${esc(fmtCell(v))}</td>`).join("")}</tr>`).join("")}</tbody></table></div><div class="rowcount">${n}${s.more ? "+" : ""} row${n === 1 ? "" : "s"}${n > 50 ? ", first 50 shown" : ""}</div>`;
-  }
-  return `<details class="sqlbox" data-sql="${i}" ${m.ui?.sqlClosed ? "" : "open"}><summary>${icon("db")}SQL query and result</summary><pre>${esc(s.sql)}</pre>${body}</details>`;
-}
-function renderSources(m, i) {
-  const src = m.meta.sources || [];
-  if (!src.length) return "";
-  const open = m.ui?.src, cur = src.find((s) => s.n === open);
-  const label = (s) => `${esc(s.file)}${s.where ? ` · ${esc(s.where)}` : ""}`;
-  return `<div class="sources"><div class="src-chips">${src.map((s) => `<button class="src-chip ${s.n === open ? "on" : ""}" data-src="${s.n}" data-i="${i}" title="${label(s)}"><span class="n">${s.n}</span><span class="f">${label(s)}</span></button>`).join("")}</div>
-    ${cur ? `<div class="src-panel"><div class="t">[${cur.n}] ${label(cur)}</div><div class="x">${esc(cur.text)}</div></div>` : ""}</div>`;
-}
 function renderMessage(m, i) {
   if (m.role === "user") return `<div class="msg-user" data-msg="${i}">${esc(m.content)}</div>`;
-  const meta = m.meta || {};
-  const route = meta.route === "tables" ? '<span class="tag sql">SQL</span>' : meta.route === "documents" ? '<span class="tag">Documents</span>' : "";
+  const meta = m.meta || {}, ref = `m:${i}`;
+  const route = meta.route === "tables" ? '<span class="tag sql">SQL</span>' : meta.route === "documents" ? '<span class="tag">Documents</span>' : meta.route === "tool" ? '<span class="tag tool">Paper tool</span>' : "";
   const head = `<div class="msg-head"><b>Local RAG</b>${meta.model ? `<span>${esc(meta.model)}</span>` : ""}${route}${meta.stopped ? '<span class="tag stopped">Stopped</span>' : ""}</div>`;
   const searched = meta.searched ? `<div class="searched">Searched for: “${esc(meta.searched)}”</div>` : "";
-  const notes = (meta.notes || []).map((n) => `<div class="note">${esc(n)}</div>`).join("");
+  const notes = (meta.notes || []).map((n) => `<div class="anote">${esc(n)}</div>`).join("");
   let body = "";
   if (m.content) body = `<div class="md">${markdown(m.content)}</div>`;
   else if (m.live && !meta.error) body = `<div class="thinking"><span class="dots"><i></i><i></i><i></i></span><span>${esc(m.stage || "Searching your files")}… ${m.secs ? m.secs + " s" : ""}${m.secs > 8 ? " (a computer without a GPU can take a minute)" : ""}</span></div>`;
   else if (meta.stopped) body = `<div class="muted small">Stopped before any answer.</div>`;
   const err = meta.error ? `<div class="err">${esc(meta.error)}</div>` : "";
-  const acts = m.live ? "" : `<div class="msg-acts">${m.content ? `<button class="icon-btn" data-copy="${i}" title="Copy answer" aria-label="Copy answer">${icon("copy")}</button>` : ""}<button class="icon-btn" data-again="${i}" title="Ask again" aria-label="Ask again">${icon("again")}</button></div>`;
-  return `<div class="msg-ai" data-msg="${i}"><span class="logo">${logo()}</span><div style="min-width:0">${head}${searched}${notes}${body}${err}${meta.sql ? renderSQL(m, i) : ""}${renderSources(m, i)}${acts}</div></div>`;
+  const acts = m.live ? "" : `<div class="msg-acts">${m.content ? `<button class="icon-btn" data-copy title="Copy answer" aria-label="Copy answer">${icon("copy")}</button>` : ""}${m.id && (m.content || meta.sql) ? `<button class="icon-btn" data-save title="Save to a notebook" aria-label="Save to a notebook">${icon("bookmark")}</button>` : ""}<button class="icon-btn" data-again title="Ask again" aria-label="Ask again">${icon("again")}</button></div>`;
+  return `<div class="msg-ai" data-msg="${i}" data-ref="${ref}"><span class="logo">${logo()}</span><div style="min-width:0">${head}${searched}${notes}${body}${err}${meta.sql ? renderResult(m, ref) : ""}${renderSources(m)}${acts}</div></div>`;
 }
 
 function renderComposer() {
-  const chip = $("kbChip");
-  if (!chip) return;
-  const c = collectionInfo(S.chat.collection);
-  chip.className = "kb-chip" + (c ? "" : " none");
-  chip.innerHTML = `${icon("db")}<span>${c ? esc(c.name) : "Pick a collection"}</span>${icon("down")}`;
+  const chips = $("kbChips");
+  if (!chips) return;
+  const names = S.chat.collections;
+  chips.innerHTML = names.map((n) => `<span class="kb-chip ${collectionInfo(n) ? "" : "none"}" title="${collectionInfo(n) ? "Asking about " + esc(n) : esc(n) + " no longer exists"}">${icon("db")}<span>${esc(n)}</span><button type="button" class="x" data-unpick="${esc(n)}" aria-label="Stop asking about ${esc(n)}" title="Remove">${icon("x")}</button></span>`).join("")
+    + `<button type="button" class="kb-add ${names.length ? "" : "none"}" id="kbAdd" aria-haspopup="true" title="${names.length ? "Add a collection" : "Pick a collection to ask about"}" aria-label="${names.length ? "Add a collection" : "Pick a collection"}">${icon(names.length ? "plus" : "db")}${names.length ? "" : "<span>Pick a collection</span>"}</button>`;
   const tables = document.querySelector('.seg input[value="tables"]');
-  tables.disabled = !(c && c.tables);
+  tables.disabled = !chosen().some((c) => c.tables);
   if (tables.disabled && tables.checked) document.querySelector('.seg input[value="auto"]').checked = true;
   const send = $("sendBtn");
   if (S.streaming) { send.className = "send stop"; send.innerHTML = icon("stop"); send.disabled = false; send.title = "Stop"; send.setAttribute("aria-label", "Stop"); }
   else { send.className = "send"; send.innerHTML = icon("up"); send.title = "Send"; send.setAttribute("aria-label", "Send"); send.disabled = !$("question").value.trim(); }
-  $("question").placeholder = c ? `Ask about ${c.name}` : "Pick a collection, then ask about your files";
+  $("question").placeholder = names.length === 1 ? `Ask about ${names[0]}` : names.length ? `Ask about these ${names.length} collections` : "Pick a collection, then ask about your files";
+  $("attachBtn").title = names.length ? `Add files to ${names[0]}` : "Add files";
 }
 const currentMode = () => document.querySelector(".seg input:checked")?.value || "auto";
 
@@ -650,77 +1000,95 @@ function wireComposer() {
     if (S.menu) {
       const n = S.menu.items.length;
       if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); if (n) { S.menu.active = (S.menu.active + (e.key === "ArrowDown" ? 1 : n - 1)) % n; drawMenu(); } return; }
-      if ((e.key === "Enter" || e.key === "Tab") && n) { e.preventDefault(); pickCollection(S.menu.items[S.menu.active].name); return; }
+      if ((e.key === "Enter" || e.key === "Tab") && n) { e.preventDefault(); pickItem(S.menu.items[S.menu.active]); return; }
       if (e.key === "Escape") { e.preventDefault(); closeMenu(); return; }
     }
     if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(); }
   });
   $("composer").onsubmit = (e) => { e.preventDefault(); if (S.streaming) stop(); else submit(); };
-  $("kbChip").onclick = () => (S.menu ? closeMenu() : openMenu("", undefined));
+  $("kbChips").onclick = (e) => {
+    const un = e.target.closest("[data-unpick]");
+    if (un) { setCollections(S.chat.collections.filter((n) => n !== un.dataset.unpick)); return; }
+    if (e.target.closest("#kbAdd")) S.menu?.kind === "kb" ? closeMenu() : openMenu("", undefined);
+  };
+  $("toolsBtn").onclick = () => (S.menu?.kind === "tools" ? closeMenu() : openTools());
   document.querySelectorAll(".seg input").forEach((r) => (r.onchange = () => { S.mode = r.value; store.set("localrag.mode", r.value); }));
-  $("attachBtn").onclick = () => { if (!S.chat.collection) { openMenu("", undefined); return; } $("filePicker").click(); };
+  $("attachBtn").onclick = () => { if (!S.chat.collections.length) { openMenu("", undefined); return; } $("filePicker").click(); };
   $("filePicker").onchange = () => { addFiles([...$("filePicker").files]); $("filePicker").value = ""; };
   const comp = $("composer"), view = $("view");
   view.ondragover = (e) => { if ($("composer") && [...e.dataTransfer.types].includes("Files")) { e.preventDefault(); comp.classList.add("drag"); } };
   view.ondragleave = (e) => { if (!view.contains(e.relatedTarget)) comp.classList.remove("drag"); };
   view.ondrop = (e) => { if (!$("composer") || !e.dataTransfer.files.length) return; e.preventDefault(); comp.classList.remove("drag"); addFiles([...e.dataTransfer.files]); };
-  $("thread").onclick = threadClick;
-  $("thread").addEventListener("toggle", (e) => { const d = e.target.closest?.("[data-sql]"); if (d) { const m = S.chat.messages[+d.dataset.sql]; m.ui = { ...m.ui, sqlClosed: !d.open }; } }, true);
+  $("thread").onclick = contentClick;
+  $("thread").addEventListener("toggle", detailsToggle, true);
 }
 
-// ---------- collection picker (# menu) ----------
+// ---------- the composer's menu: collections (# or +) and tools ----------
 function openMenu(filter, hashStart) {
   const f = (filter || "").toLowerCase();
-  S.menu = { items: S.collections.filter((c) => c.name.toLowerCase().includes(f)), active: 0, hash: hashStart };
+  const items = S.collections.filter((c) => c.name.toLowerCase().includes(f)).map((c) => ({ kind: "kb", name: c.name, c }));
+  if (!f && S.collections.length > 1) items.unshift({ kind: "all", name: "All collections" });
+  S.menu = { kind: "kb", items, active: 0, hash: hashStart };
   drawMenu();
 }
+function openTools() { S.menu = { kind: "tools", items: TOOLS.map(([id, name, sub]) => ({ kind: "tool", id, name, sub })), active: 0 }; drawMenu(); }
 function drawMenu() {
   const menu = $("kbMenu");
   if (!S.menu || !menu) return;
-  const items = S.menu.items.map((c, k) => `<button type="button" class="${k === S.menu.active ? "on" : ""}" data-pick="${esc(c.name)}">${icon("db")}<span>${esc(c.name)}</span><span class="meta">${c.chunks.toLocaleString()} passages${c.tables ? ` · ${c.tables} tables` : ""}</span></button>`).join("");
-  menu.innerHTML = `<div class="mh">Ask about a collection</div>${items || '<div class="mh">No collection matches.</div>'}<hr><a href="#/knowledge">${icon("plus")}<span>Make or manage collections</span></a>`;
+  const on = (k) => (k === S.menu.active ? "on" : "");
+  if (S.menu.kind === "tools") {
+    menu.innerHTML = `<div class="mh">Read documents in ${esc(listNames(S.chat.collections) || "a collection")}</div>` + S.menu.items.map((t, k) => `<button type="button" class="${on(k)}" data-item="${k}">${icon("spark")}<span class="two"><span>${esc(t.name)}</span><small>${esc(t.sub)}</small></span></button>`).join("");
+  } else {
+    const picked = new Set(S.chat.collections);
+    const items = S.menu.items.map((it, k) => it.kind === "all"
+      ? `<button type="button" class="${on(k)}" data-item="${k}">${icon("db")}<span>All collections</span><span class="meta">${S.collections.length}</span></button>`
+      : `<button type="button" class="${on(k)}" data-item="${k}" aria-pressed="${picked.has(it.name)}">${icon("db")}<span>${esc(it.name)}</span><span class="meta">${it.c.chunks.toLocaleString()} passages${it.c.tables ? ` · ${it.c.tables} tables` : ""}</span>${picked.has(it.name) ? `<span class="ck">${icon("check")}</span>` : ""}</button>`).join("");
+    menu.innerHTML = `<div class="mh">Ask about one collection or several</div>${items || '<div class="mh">No collection matches.</div>'}<hr><a href="#/knowledge">${icon("plus")}<span>Make or manage collections</span></a>`;
+  }
   menu.hidden = false;
 }
 function closeMenu() { S.menu = null; const m = $("kbMenu"); if (m) m.hidden = true; }
-function pickCollection(name) {
+function pickItem(it) {
   const ta = $("question");
+  if (it.kind === "tool") { closeMenu(); openToolDialog(it.id); return; }
   if (S.menu && S.menu.hash !== undefined) {
     const end = ta.selectionStart;
     ta.value = (ta.value.slice(0, S.menu.hash) + ta.value.slice(end)).replace(/\s{2,}/g, " ").replace(/^\s+/, "");
   }
   closeMenu();
-  S.chat.collection = name;
-  store.set("localrag.collection", name);
-  if (S.chat.id) api(`/api/chats/${enc(S.chat.id)}/collection`, { collection: name }).catch(() => {});
-  renderComposer();
-  if (!S.chat.messages.length) renderThread();
+  const cur = S.chat.collections;
+  if (it.kind === "all") setCollections(S.collections.map((c) => c.name));
+  else setCollections(cur.includes(it.name) ? cur.filter((n) => n !== it.name) : [...cur, it.name]);
   ta.focus();
 }
 document.addEventListener("click", (e) => {
-  const pick = e.target.closest("[data-pick]");
-  if (pick) { pickCollection(pick.dataset.pick); return; }
-  if (S.menu && !e.target.closest("#kbMenu") && !e.target.closest("#kbChip")) closeMenu();
+  const item = e.target.closest("#kbMenu [data-item]");
+  if (item && S.menu) { pickItem(S.menu.items[+item.dataset.item]); return; }
+  if (S.menu && !e.target.closest("#kbMenu") && !e.target.closest("#kbAdd") && !e.target.closest("#toolsBtn")) closeMenu();
+  if ($("pop") && !e.target.closest("#pop") && !e.target.closest("[data-save]")) closePop();
 });
 
-// ---------- asking ----------
+// ---------- asking and running tools ----------
 async function submit() {
   const ta = $("question"), q = ta.value.trim();
   if (!q || S.streaming) return;
-  if (!S.chat.collection) { openMenu("", undefined); return; }
+  if (!S.chat.collections.length) { openMenu("", undefined); return; }
   ta.value = ""; ta.style.height = "auto";
-  await ask(q);
+  await converse(q, {}, "ask", { question: q, mode: currentMode() });
 }
-async function ask(question) {
+const toolText = (tool, docs) => ({ summarize: "Summarize", extract: "Make a table of aims, data, methods and findings:", compare: "Compare" }[tool] + " " + docs.map((d) => d.name).join(", "));
+function runTool(tool, docs) { return converse(toolText(tool, docs), { tool, docs }, "tool", { tool, docs }); }
+async function converse(userText, userMeta, action, payload) {
   const chat = S.chat;
   try {
     if (!chat.id) {
-      const { id } = await api("/api/chats", { collection: chat.collection });
+      const { id } = await api("/api/chats", { collections: chat.collections });
       chat.id = id;
       history.replaceState(null, "", `#/chat/${enc(id)}`);
     }
   } catch (e) { alert(e.message); return; }
-  chat.messages.push({ role: "user", content: question, meta: {} });
-  const live = { role: "assistant", content: "", meta: { model: S.model }, live: true, stage: "Searching your files", secs: 0 };
+  chat.messages.push({ role: "user", content: userText, meta: userMeta });
+  const live = { role: "assistant", content: "", meta: { model: S.model }, live: true, stage: action === "tool" ? "Choosing passages to read" : "Searching your files", secs: 0 };
   chat.messages.push(live);
   const i = chat.messages.length - 1, controller = new AbortController();
   S.streaming = { controller, chat };
@@ -728,8 +1096,8 @@ async function ask(question) {
   let stageStart = Date.now();
   const tick = setInterval(() => { if (!live.content) { live.secs = Math.round((Date.now() - stageStart) / 1000); if (S.chat === chat) updateMessage(i); } }, 1000);
   try {
-    const r = await fetch(`/api/chats/${enc(chat.id)}/ask`, { method: "POST", signal: controller.signal, headers: { "X-Token": TOKEN, "Content-Type": "application/json" },
-      body: JSON.stringify({ question, model: S.model, mode: currentMode(), collection: chat.collection }) });
+    const r = await fetch(`/api/chats/${enc(chat.id)}/${action}`, { method: "POST", signal: controller.signal, headers: { "X-Token": TOKEN, "Content-Type": "application/json" },
+      body: JSON.stringify({ ...payload, model: S.model, collections: chat.collections }) });
     if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
     const reader = r.body.getReader(), dec = new TextDecoder();
     let buf = "";
@@ -745,6 +1113,7 @@ async function ask(question) {
         if (ev.sql) live.meta.sql = ev;
         if (ev.note) (live.meta.notes ||= []).push(ev.note);
         if (ev.error) live.meta.error = ev.error;
+        if (ev.done) live.id = ev.message_id;
         for (const k of ["route", "sources", "tables", "searched"]) if (ev[k]) live.meta[k] = ev[k];
         if (S.chat === chat) updateMessage(i);
       }
@@ -761,34 +1130,106 @@ async function ask(question) {
 }
 function stop() { S.streaming?.controller.abort(); }
 
-async function threadClick(e) {
+function detailsToggle(e) {
+  const d = e.target.closest?.(".sqlq"), ref = d?.closest("[data-ref]")?.dataset.ref, m = lookup(ref);
+  if (m) m.ui = { ...m.ui, sqlClosed: !d.open };
+}
+async function contentClick(e) {
   const sug = e.target.closest("[data-suggest]");
   if (sug) { const ta = $("question"); ta.value = sug.dataset.suggest; ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); ta.dispatchEvent(new Event("input")); return; }
-  const chip = e.target.closest("[data-src]");
-  if (chip) { const m = S.chat.messages[+chip.dataset.i], n = +chip.dataset.src; m.ui = { ...m.ui, src: m.ui?.src === n ? null : n }; updateMessage(+chip.dataset.i); return; }
-  const cite = e.target.closest("[data-cite]");
-  if (cite) {
-    const i = +cite.closest("[data-msg]").dataset.msg, m = S.chat.messages[i], n = +cite.dataset.cite;
-    if ((m.meta.sources || []).some((s) => s.n === n)) { m.ui = { ...m.ui, src: n }; updateMessage(i); }
-    return;
-  }
+  const ref = e.target.closest("[data-ref]")?.dataset.ref, m = lookup(ref);
+  if (!m) return;
+  const chip = e.target.closest("[data-src]"), cite = e.target.closest("[data-cite]"), tab = e.target.closest("[data-view]");
+  if (chip) { const n = +chip.dataset.src; m.ui = { ...m.ui, src: m.ui?.src === n ? null : n }; redraw(ref); return; }
+  if (cite) { const n = +cite.dataset.cite; if ((m.meta.sources || []).some((s) => s.n === n)) { m.ui = { ...m.ui, src: n }; redraw(ref); } return; }
+  if (tab) { m.ui = { ...m.ui, view: tab.dataset.view }; redraw(ref); return; }
   const copy = e.target.closest("[data-copy]");
   if (copy) {
-    try { await navigator.clipboard.writeText(S.chat.messages[+copy.dataset.copy].content); copy.innerHTML = icon("check"); setTimeout(() => (copy.innerHTML = icon("copy")), 1200); }
+    try { await navigator.clipboard.writeText(m.content); copy.innerHTML = icon("check"); setTimeout(() => (copy.innerHTML = icon("copy")), 1200); }
     catch (err) { alert("The browser blocked copying."); }
     return;
   }
-  const again = e.target.closest("[data-again]");
-  if (again && !S.streaming) {
-    const prev = S.chat.messages.slice(0, +again.dataset.again).reverse().find((m) => m.role === "user");
-    if (prev) ask(prev.content);
+  const save = e.target.closest("[data-save]");
+  if (save) { openSaveMenu(save, m); return; }
+  if (e.target.closest("[data-again]") && !S.streaming) {
+    const i = S.chat.messages.indexOf(m), prev = S.chat.messages.slice(0, i).reverse().find((x) => x.role === "user");
+    if (prev?.meta?.tool) runTool(prev.meta.tool, prev.meta.docs || []);
+    else if (prev) converse(prev.content, {}, "ask", { question: prev.content, mode: currentMode() });
   }
+}
+
+// ---------- saving an answer to a notebook ----------
+function closePop() { $("pop")?.remove(); }
+async function openSaveMenu(btn, m) {
+  closePop();
+  let books = [];
+  try { books = await api("/api/notebooks"); } catch (e) {}
+  const pop = document.createElement("div");
+  pop.className = "pop menu"; pop.id = "pop";
+  pop.innerHTML = `<div class="mh">Save this answer, with its sources, to a notebook</div>${books.map((b) => `<button type="button" data-book="${esc(b.id)}">${icon("book")}<span>${esc(b.title)}</span><span class="meta">${b.notes} note${b.notes === 1 ? "" : "s"}</span></button>`).join("")}${books.length ? "<hr>" : ""}<button type="button" data-book-new>${icon("plus")}<span>New notebook…</span></button>`;
+  document.body.appendChild(pop);
+  const r = btn.getBoundingClientRect();
+  pop.style.left = Math.max(12, Math.min(r.left, innerWidth - pop.offsetWidth - 12)) + "px";
+  pop.style.top = (r.bottom + 6 + pop.offsetHeight > innerHeight ? r.top - pop.offsetHeight - 6 : r.bottom + 6) + "px";
+  pop.querySelector("button")?.focus();
+  pop.onkeydown = (e) => { if (e.key === "Escape") { closePop(); btn.focus(); } };
+  pop.onclick = async (e) => {
+    const b = e.target.closest("[data-book]"), fresh = e.target.closest("[data-book-new]");
+    let id = b?.dataset.book, title = books.find((x) => x.id === id)?.title;
+    if (fresh) {
+      title = prompt("Name the new notebook", S.chat.title || "My notes");
+      if (!title) return;
+      try { id = (await api("/api/notebooks", { title })).id; } catch (err) { alert(err.message); return; }
+    }
+    if (!id) return;
+    closePop();
+    try { await api(`/api/notebooks/${enc(id)}/add`, { chat_id: S.chat.id, message_id: m.id }); toast(`Saved to <a href="#/notebooks/${enc(id)}">${esc(title)}</a>`); }
+    catch (err) { alert(err.message); }
+  };
+}
+
+// ---------- paper tools ----------
+async function openToolDialog(tool) {
+  if (!S.chat.collections.length) { openMenu("", undefined); return; }
+  const [, name, sub] = TOOLS.find((t) => t[0] === tool), single = tool === "summarize", dlg = $("toolDialog");
+  dlg.innerHTML = `<form id="toolForm"><div><h2>${esc(name)}</h2><p class="muted small" style="margin:4px 0 0">${esc(sub)}. ${single ? "Choose one document." : tool === "compare" ? "Choose two or more." : "Choose one or more."}</p></div>
+    <input class="field" id="docFilter" placeholder="Filter by name" aria-label="Filter documents">
+    <div class="doclist" id="docList"><div class="side-empty">Loading…</div></div>
+    <div class="muted small">A laptop model reads for about a minute per document. The answer lists every passage it read.</div>
+    <div class="row"><span class="muted small" id="docCount" style="margin-right:auto"></span><button class="btn" type="button" id="docCancel">Cancel</button><button class="btn primary" id="docRun" type="submit" disabled>Run</button></div></form>`;
+  dlg.showModal();
+  $("docCancel").onclick = () => dlg.close();
+  let docs = [];
+  try { docs = await api(`/api/documents?${S.chat.collections.map((c) => "c=" + enc(c)).join("&")}`); }
+  catch (e) { $("docList").innerHTML = `<div class="side-empty err">${esc(e.message)}</div>`; return; }
+  const many = new Set(docs.map((d) => d.collection)).size > 1;
+  const count = () => {
+    const n = docs.filter((d) => d.checked).length;
+    $("docCount").textContent = n ? `${n} chosen` : "";
+    $("docRun").disabled = single ? n !== 1 : tool === "compare" ? n < 2 : n < 1;
+  };
+  const draw = () => {
+    const f = $("docFilter").value.toLowerCase();
+    $("docList").innerHTML = docs.map((d, k) => (d.name.toLowerCase().includes(f) ? `<label><input type="${single ? "radio" : "checkbox"}" name="doc" value="${k}" ${d.checked ? "checked" : ""}><span><span>${esc(d.name)}</span><span class="sub">${esc(d.kind)} · ${d.chunks} passages${many ? " · " + esc(d.collection) : ""}</span></span></label>` : "")).join("")
+      || `<div class="side-empty">${docs.length ? "No document matches." : "No documents (PDF, Word, PowerPoint, text) are indexed in these collections."}</div>`;
+    count();
+  };
+  $("docList").onchange = (e) => { if (single) docs.forEach((d) => (d.checked = false)); docs[+e.target.value].checked = e.target.checked; count(); };
+  $("docFilter").oninput = draw;
+  $("toolForm").onsubmit = (e) => {
+    e.preventDefault();
+    const picked = docs.filter((d) => d.checked).map(({ collection, key, name }) => ({ collection, key, name }));
+    dlg.close();
+    runTool(tool, picked);
+  };
+  draw();
+  $("docFilter").focus();
 }
 
 // ---------- adding files from the chat ----------
 function setIndexBar(html, kind) { const el = $("indexbar"); if (el) { el.className = html ? "indexbar" + (kind ? " " + kind : "") : ""; el.innerHTML = html || ""; } }
 async function addFiles(files) {
-  const name = S.chat.collection;
+  const name = S.chat.collections[0];
   if (!files.length) return;
   if (!name) { openMenu("", undefined); return; }
   const errors = [];
@@ -808,8 +1249,7 @@ async function pollIndex(name) {
   try { d = await api(`/api/c/${enc(name)}`); } catch (e) { S.indexPoll = null; return; }
   const job = d.job || {};
   if (job.state === "running") {
-    const pct = job.total ? Math.round((100 * job.done) / job.total) : 0;
-    setIndexBar(`<span>Indexing <b>${esc(name)}</b>: ${esc(job.message)}</span><progress max="100" value="${pct}"></progress>`);
+    setIndexBar(`<span>Indexing <b>${esc(name)}</b>: ${esc(job.message)}</span><progress max="100" value="${pct(job.done, job.total)}"></progress>`);
     S.indexTimer = setTimeout(() => pollIndex(name), 1000);
     return;
   }
@@ -824,6 +1264,120 @@ async function pollIndex(name) {
   S.indexTimer = setTimeout(() => setIndexBar(""), problems.length ? 12000 : 6000);
 }
 
+// ---------- notebooks ----------
+const day = (iso) => new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+async function showNotebooks() {
+  let books = [];
+  try { books = await api("/api/notebooks"); } catch (e) {}
+  const cards = books.map((b) => `<a class="kb-card" href="#/notebooks/${enc(b.id)}"><span class="ic">${icon("book")}</span><b>${esc(b.title)}</b><span class="muted small">${b.notes} note${b.notes === 1 ? "" : "s"} · updated ${esc(day(b.updated))}</span></a>`).join("");
+  $("view").innerHTML = `<div class="page"><div class="page-inner">
+    <div><h1>Notebooks</h1><p class="muted">Keep the answers worth keeping, each with its sources, query and chart, next to your own notes. Export a notebook to Word or Markdown for a paper, a report or a lab meeting.</p></div>
+    <form class="row" id="newNb"><input class="field" id="newNbName" placeholder="New notebook name, for example Lobster value trends" aria-label="New notebook name"><button class="btn primary" type="submit">${icon("plus")}Create</button></form>
+    ${cards ? `<div class="kb-grid">${cards}</div>` : `<p class="muted">No notebooks yet. Make one above, or click the bookmark under any answer in a chat.</p>`}
+  </div></div>`;
+  $("newNb").onsubmit = async (e) => {
+    e.preventDefault();
+    const title = $("newNbName").value.trim();
+    if (!title) return;
+    try { const r = await api("/api/notebooks", { title }); location.hash = `#/notebooks/${enc(r.id)}`; } catch (err) { alert(err.message); }
+  };
+}
+function aboutLine(meta) {
+  const bits = [];
+  if (meta.collections?.length) bits.push("From " + listNames(meta.collections));
+  if (meta.model) bits.push(meta.model);
+  if (meta.route === "tables") bits.push("answered with SQL");
+  if (meta.route === "tool") bits.push("paper tool");
+  if (meta.created) bits.push(day(meta.created));
+  return bits.join(" · ");
+}
+function noteHTML(n) {
+  const meta = n.meta || {}, ref = `n:${n.id}`, editing = n.ui?.editing;
+  const title = n.title || meta.question || (n.kind === "answer" ? "Answer" : "Note");
+  const acts = `<span class="note-acts"><button class="icon-btn" data-nedit title="Edit" aria-label="Edit note">${icon("pencil")}</button><button class="icon-btn" data-nmove="-1" title="Move up" aria-label="Move up">${icon("arrowUp")}</button><button class="icon-btn" data-nmove="1" title="Move down" aria-label="Move down">${icon("arrowDown")}</button><button class="icon-btn" data-ndel title="Delete" aria-label="Delete note">${icon("trash")}</button></span>`;
+  const about = n.kind === "answer" ? `<div class="about">${esc(aboutLine(meta))}${meta.chat_id ? ` · <a href="#/chat/${enc(meta.chat_id)}">open the chat</a>` : ""}</div>` : "";
+  const body = editing
+    ? `<input class="field" data-ntitle value="${esc(n.title)}" aria-label="Note title" placeholder="Title"><textarea class="field" data-ntext aria-label="Note text">${esc(n.content)}</textarea><div class="row"><button class="btn primary" data-nsave>Save</button><button class="btn" data-ncancel>Cancel</button></div>`
+    : n.content ? `<div class="md">${markdown(n.content)}</div>` : "";
+  return `<article class="note" data-note="${n.id}" data-ref="${ref}"><div class="note-head"><h2>${esc(title)}</h2>${acts}</div>${about}${body}${meta.sql ? renderResult(n, ref) : ""}${renderSources(n)}</article>`;
+}
+function redrawNote(id) {
+  const el = document.querySelector(`[data-note="${id}"]`), n = S.nb?.notes.find((x) => x.id === id);
+  if (el && n) el.outerHTML = noteHTML(n);
+}
+async function showNotebook(id, keepScroll) {
+  try { S.nb = await api(`/api/notebooks/${enc(id)}`); } catch (e) { location.hash = "#/notebooks"; return; }
+  const nb = S.nb, top = keepScroll ? document.querySelector(".page")?.scrollTop || 0 : 0;
+  $("view").innerHTML = `<div class="page"><div class="page-inner">
+    <a class="back" href="#/notebooks">${icon("back")}Notebooks</a>
+    <div class="row" style="align-items:flex-end"><div style="flex:1 1 260px;min-width:0"><h1 style="overflow-wrap:anywhere">${esc(nb.title)}</h1><p class="muted">${nb.notes.length} note${nb.notes.length === 1 ? "" : "s"} · updated ${esc(day(nb.updated))}</p></div>
+      <button class="btn" id="nbRename">${icon("pencil")}Rename</button><button class="btn primary" data-export="docx">${icon("download")}Word</button><button class="btn" data-export="md">${icon("download")}Markdown</button><button class="btn danger" id="nbDelete">${icon("trash")}Delete</button></div>
+    <div class="notes" id="notes">${nb.notes.map(noteHTML).join("") || '<p class="muted">Nothing here yet. In a chat, click the bookmark under an answer to save it here, or write a note below.</p>'}</div>
+    <form class="add-note" id="addNote"><b>Add a note</b><input class="field" id="noteTitle" placeholder="Title (optional)" aria-label="Note title"><textarea class="field" id="noteText" placeholder="An idea, a next step, a paragraph for the paper. Markdown works: **bold**, lists, tables." aria-label="Note text"></textarea><div class="row"><button class="btn primary" type="submit">${icon("plus")}Add note</button></div></form>
+  </div></div>`;
+  document.querySelector(".page").scrollTop = top;
+  const notes = $("notes");
+  notes.onclick = async (e) => {
+    const card = e.target.closest("[data-note]"), n = card && nb.notes.find((x) => x.id === +card.dataset.note);
+    if (!n) return;
+    if (e.target.closest("[data-nedit]")) { n.ui = { ...n.ui, editing: true }; redrawNote(n.id); document.querySelector(`[data-note="${n.id}"] [data-ntext]`)?.focus(); return; }
+    if (e.target.closest("[data-ncancel]")) { n.ui = { ...n.ui, editing: false }; redrawNote(n.id); return; }
+    if (e.target.closest("[data-nsave]")) {
+      const el = document.querySelector(`[data-note="${n.id}"]`);
+      try { await api(`/api/notes/${n.id}/edit`, { title: el.querySelector("[data-ntitle]").value, content: el.querySelector("[data-ntext]").value }); } catch (err) { alert(err.message); return; }
+      return showNotebook(nb.id, true);
+    }
+    const mv = e.target.closest("[data-nmove]");
+    if (mv) { await api(`/api/notes/${n.id}/move`, { step: +mv.dataset.nmove }).catch((err) => alert(err.message)); return showNotebook(nb.id, true); }
+    if (e.target.closest("[data-ndel]")) {
+      if (!confirm(`Delete the note "${n.title || n.meta.question || "Note"}" from this notebook?`)) return;
+      await api(`/api/notes/${n.id}/delete`, {}).catch((err) => alert(err.message));
+      return showNotebook(nb.id, true);
+    }
+    contentClick(e);
+  };
+  notes.addEventListener("toggle", detailsToggle, true);
+  $("addNote").onsubmit = async (e) => {
+    e.preventDefault();
+    const content = $("noteText").value.trim(), title = $("noteTitle").value.trim();
+    if (!content && !title) return;
+    try { await api(`/api/notebooks/${enc(nb.id)}/add`, { title, content }); } catch (err) { alert(err.message); return; }
+    showNotebook(nb.id, true);
+  };
+  $("nbRename").onclick = async () => {
+    const title = prompt("Rename the notebook", nb.title);
+    if (!title || title.trim() === nb.title) return;
+    await api(`/api/notebooks/${enc(nb.id)}/rename`, { title }).catch((err) => alert(err.message));
+    showNotebook(nb.id, true);
+  };
+  $("nbDelete").onclick = async () => {
+    if (!confirm(`Delete the notebook "${nb.title}" and its ${nb.notes.length} notes? This cannot be undone. The chats they came from are not touched.`)) return;
+    await api(`/api/notebooks/${enc(nb.id)}/delete`, {}).catch((err) => alert(err.message));
+    location.hash = "#/notebooks";
+  };
+  document.querySelectorAll("[data-export]").forEach((b) => (b.onclick = () => exportNotebook(b.dataset.export, b)));
+}
+async function exportNotebook(format, btn) {
+  const label = btn.innerHTML;
+  btn.disabled = true; btn.textContent = "Preparing…";
+  try {
+    const images = {};
+    for (const n of S.nb.notes) {
+      const s = n.meta.sql, spec = s?.rows && n.ui?.view !== "table" ? chartSpec(s.columns, s.rows) : null;
+      if (spec) { const png = await chartPNG(spec); if (png) images[n.id] = png; }
+    }
+    const r = await fetch(`/api/notebooks/${enc(S.nb.id)}/export`, { method: "POST", headers: { "X-Token": TOKEN, "Content-Type": "application/json" }, body: JSON.stringify({ format, images }) });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
+    const name = decodeURIComponent((r.headers.get("Content-Disposition") || "").split("''")[1] || `notebook.${format}`);
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(await r.blob()); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    toast(`Saved ${esc(name)} to your Downloads folder.`);
+  } catch (e) { alert(e.message); }
+  btn.disabled = false; btn.innerHTML = label;
+}
+
 // ---------- knowledge ----------
 async function showKnowledge() {
   await refreshCollections();
@@ -832,7 +1386,7 @@ async function showKnowledge() {
     <span class="muted small">${c.chunks.toLocaleString()} passages · ${c.files} file${c.files === 1 ? "" : "s"}${c.tables ? ` · ${c.tables} tables` : ""}</span>
     ${c.pending ? `<span class="badge">${c.pending} waiting for an index update</span>` : `<span class="acts"><button class="btn" data-chat-with="${esc(c.name)}">${icon("chat")}Chat about it</button></span>`}</a>`).join("");
   $("view").innerHTML = `<div class="page"><div class="page-inner">
-    <div><h1>Knowledge</h1><p class="muted">A collection is a set of your files with its own search index, kept on this computer. In a chat, type # to ask about one.</p></div>
+    <div><h1>Knowledge</h1><p class="muted">A collection is a set of your files with its own search index, kept on this computer. In a chat, type # to ask about one or several.</p></div>
     <form class="row" id="newKb"><input class="field" id="newKbName" placeholder="New collection name, for example Lobster papers" aria-label="New collection name"><button class="btn primary" type="submit">${icon("plus")}Create</button></form>
     <div class="msgline" id="newKbMsg"></div>
     ${cards ? `<div class="kb-grid">${cards}</div>` : `<p class="muted">No collections yet. Name one above to start.</p>`}
@@ -847,12 +1401,13 @@ async function showKnowledge() {
   $("view").querySelectorAll("[data-chat-with]").forEach((b) => (b.onclick = (e) => { e.preventDefault(); startChatWith(b.dataset.chatWith); }));
 }
 function startChatWith(name) {
-  store.set("localrag.collection", name);
-  S.chat = { id: null, title: "", collection: name, messages: [] };
+  store.set("localrag.collections", JSON.stringify([name]));
+  S.chat = { id: null, title: "", collections: [name], messages: [] };
   if (location.hash === "#/") route(); else location.hash = "#/";
 }
 
 const fmtSize = (n) => n > 1e9 ? (n / 1e9).toFixed(1) + " GB" : n > 1e6 ? (n / 1e6).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1e3)) + " KB";
+
 function fileRow(f) {
   const label = { indexed: "indexed", new: "not indexed yet", changed: "changed", removed: "removed", error: "problem" }[f.state];
   const sub = [f.kind, f.size ? fmtSize(f.size) : "", f.chunks ? f.chunks.toLocaleString() + " passages" : "", f.added ? "" : "linked"].filter(Boolean).join(" · ");

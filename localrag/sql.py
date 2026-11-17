@@ -107,6 +107,16 @@ def cache_schema(key):
     return "k" + hashlib.sha1(key.encode()).hexdigest()[:12]
 
 
+STRONG_CUES = re.compile(r"\b(how (many|much)|total|sum of|average|mean|median|count|number of|per (year|month)|"
+                         r"by (year|month)|each year|annual(ly)?|trend|from (19|20)\d\d to (19|20)\d\d|between (19|20)\d\d "
+                         r"and (19|20)\d\d|since (19|20)\d\d|top \d+|rank(ed)?)\b", re.I)
+
+
+def strongly_numeric(question):
+    """A question that only a calculation over a table can answer well, such as a total or a trend over years."""
+    return bool(STRONG_CUES.search(question))
+
+
 def looks_numeric(question):
     return bool(CUES.search(question))
 
@@ -255,8 +265,9 @@ def drop_unused_cache(cache_path, keep):
 
 
 # -- answering ------------------------------------------------------------------------------------------------------
-def open_tables(tables, cache_path):
-    """A locked-down in-memory DuckDB with one view per table, named as the model sees it."""
+def open_tables(tables, cache_path=None):
+    """A locked-down in-memory DuckDB with one view per table, named as the model sees it. SQLite and Excel tables
+    are read from the cache file of their collection (t["cache"], or cache_path)."""
     con = duckdb.connect()
     allowed, attached = set(), {}
     try:
@@ -270,7 +281,7 @@ def open_tables(tables, cache_path):
                 src = f"{'read_parquet' if t['kind'] == 'parquet' else 'read_csv'}({lit(path)})"
                 allowed.add(path)
             else:
-                file = path if t["kind"] == "duckdb" else str(cache_path)
+                file = path if t["kind"] == "duckdb" else str(t.get("cache") or cache_path)
                 if file not in attached:
                     attached[file] = f"__src{len(attached)}"
                     con.execute(f"ATTACH {lit(file)} AS {attached[file]} (READ_ONLY)")
@@ -355,11 +366,11 @@ def rank_tables(tables, hits, question):
     and column names and in short value lists, how high search ranked the table's passages, whether a year in the
     question falls inside a year column, and (for how-much questions) whether the table has numbers to add up."""
     words, years, numeric = words_of(question), [int(y) for y in YEAR.findall(question)], looks_numeric(question)
-    by_title = {(t["key"], t["title"]): t for t in tables}
+    by_title = {(t["path"], t["title"]): t for t in tables}
     first_hit = {}
     for rank, h in enumerate(hits):
         m = re.match(r"^(.*), (rows \d+-\d+|row \d+|description)$", h.get("where") or "")
-        t = by_title.get((h["key"], m.group(1))) if m else None
+        t = by_title.get((h.get("path", h["key"]), m.group(1))) if m else None
         if t:
             first_hit.setdefault(t["name"], rank)
     scores = {}
@@ -386,7 +397,7 @@ def _key_like(name):
 def partners(table, pool):
     """Tables from the same file that share an id-like column with this one, such as series_id: likely joins."""
     keys = {c["name"] for c in table["info"]["columns"] if _key_like(c["name"])}
-    return [o for o in pool if o is not table and o["key"] == table["key"]
+    return [o for o in pool if o is not table and o["path"] == table["path"]
             and keys & {c["name"] for c in o["info"]["columns"]}]
 
 

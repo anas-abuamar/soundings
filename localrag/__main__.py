@@ -5,6 +5,7 @@
     python -m localrag link papers ~/Documents/PDFs     index a folder, file or database where it is
     python -m localrag update papers                    read, chunk and embed anything new or changed
     python -m localrag ask papers "What did we find about X?"
+    python -m localrag ask "papers+Maine Ocean Accounts" "X?"   ask several collections at once (join with +)
     python -m localrag ask data "Total landings by year since 2015?" --mode tables     answer with a SQL query
     python -m localrag search papers "X"                show the passages a question would retrieve
     python -m localrag tables data                      list the tables SQL questions can use
@@ -17,7 +18,8 @@ import sys
 import textwrap
 from pathlib import Path
 
-from .collection import Collection, CollectionError
+from . import runtime
+from .collection import Collection, CollectionError, Workspace
 from .models import ModelError
 from .sql import SQLError, show_value
 
@@ -62,6 +64,24 @@ def ask(c, a):
                 print(f"[{h['n']}] {h['file']}{', ' + h['where'] if h['where'] else ''}")
 
 
+def ollama():
+    """Start Ollama (downloading it the first time) if it is not running, showing progress."""
+    if runtime.running():
+        return
+    import threading
+    import time
+    t = threading.Thread(target=runtime.ensure, daemon=True)
+    t.start()
+    while t.is_alive():
+        st = runtime.STATE
+        pct = f" {100 * st['done'] // st['total']}%" if st["total"] else ""
+        print(f"\r{st['message']}{pct}".ljust(70), end="", flush=True)
+        time.sleep(0.5)
+    print(f"\r{runtime.STATE['message']}".ljust(70))
+    if runtime.STATE["state"] != "ready":
+        raise ModelError(runtime.STATE["message"])
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="localrag", description="Ask questions about your own files, on your computer.",
                                  formatter_class=argparse.RawDescriptionHelpFormatter, epilog=__doc__)
@@ -97,6 +117,8 @@ def main(argv=None):
     a = ap.parse_args(argv)
 
     try:
+        if a.cmd in ("update", "search", "ask"):
+            ollama()
         if a.cmd in (None, "serve"):
             from .app import serve
             serve(getattr(a, "port", 8765), not getattr(a, "no_browser", False))
@@ -124,11 +146,11 @@ def main(argv=None):
             for line in r["errors"] + r["notes"]:
                 print("  note:", line)
         elif a.cmd == "search":
-            for h in Collection.open(a.name).search(a.question, a.k):
+            for h in Workspace.open(a.name.split("+")).search(a.question, a.k):
                 print(f"[{h['n']}] {h['file']}{', ' + h['where'] if h['where'] else ''} (similarity {h['similarity']})")
                 print(textwrap.indent(textwrap.shorten(h["text"], 400), "    "))
         elif a.cmd == "ask":
-            ask(Collection.open(a.name), a)
+            ask(Workspace.open(a.name.split("+")), a)
         elif a.cmd == "tables":
             for t in Collection.open(a.name).tables():
                 cols = ", ".join(c["name"] for c in t["info"]["columns"])

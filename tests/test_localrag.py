@@ -490,3 +490,204 @@ def test_stop_cuts_the_model_connection_even_before_it_answers():
     t.join(5)
     assert not t.is_alive() and time.time() - t0 < 2 and result["error"] == "Stopped."
     server.close()
+
+
+# -- several collections, paper tools, notebooks (0.3) --------------------------------------------------------
+def test_asking_two_collections_ranks_their_passages_together(home):
+    import io
+
+    from localrag.collection import Workspace
+
+    a = Collection.create("papers")
+    a.add_file("bait.txt", io.BytesIO(b"Herring bait prices doubled after the quota cut."), 48)
+    a.update()
+    b = Collection.create("reports")
+    b.add_file("lobster.txt", io.BytesIO(b"Lobster landings peaked in 2016."), 32)
+    b.update()
+    ws = Workspace.open(["papers", "reports"])
+    hits = ws.search("lobster landings peaked")
+    assert [h["n"] for h in hits] == [1, 2]
+    assert hits[0]["collection"] == "reports" and hits[1]["collection"] == "papers"
+    assert hits[0]["path"].endswith("lobster.txt")
+    events = list(ws.ask("When did lobster landings peak?"))
+    assert {s["collection"] for e in events if "sources" in e for s in e["sources"]} == {"papers", "reports"}
+
+
+def test_a_database_in_two_collections_is_offered_once(data_collection, tmp_path):
+    import shutil
+
+    from localrag.collection import Workspace
+
+    copy = Collection.create("copy")
+    copy.files_dir.mkdir(exist_ok=True)
+    shutil.copy2(tmp_path / "data" / "ocean.duckdb", copy.files_dir / "ocean.duckdb")
+    other = tmp_path / "other"
+    other.mkdir()
+    duck = duckdb.connect(str(other / "ocean.duckdb"))  # same name, different content
+    duck.execute("CREATE TABLE series AS SELECT 'x' AS series_id")
+    duck.close()
+    copy.link(other)
+    copy.update()
+    names = [t["name"] for t in Workspace.open(["data", "copy"]).tables()]
+    assert names.count("ocean.series") == 1 and "ocean_2.series" in names
+    con = sqlmode.open_tables(Workspace.open(["data", "copy"]).tables())
+    try:
+        assert sqlmode.run(con, "SELECT count(*) FROM ocean_2.series")[1] == [(1,)]
+        assert sqlmode.run(con, "SELECT count(*) FROM prices.prices")[1] == [(2,)]  # a SQLite table, from its collection's cache
+    finally:
+        con.close()
+
+
+def test_a_copied_collection_is_not_indexed_again(home, tmp_path):
+    import io
+    import os
+    import shutil
+
+    c = Collection.create("orig")
+    c.add_file("a.txt", io.BytesIO(b"Herring bait prices doubled."), 28)
+    c.update()
+    os.utime(c.files_dir / "a.txt", (1, 1))  # what a copy or an unzip does to file times
+    assert c.status()["pending"] == 0
+    (c.files_dir / "a.txt").write_bytes(b"Herring bait prices tripled.")  # same size, new content
+    assert c.status()["pending"] == 1
+    shutil.rmtree(c.files_dir)
+
+
+def test_strong_number_questions_go_to_sql_without_table_hits(data_collection, monkeypatch):
+    chat, seen = fake_sql_chat(["```sql\nSELECT year, landings_mlbs FROM landings ORDER BY year\n```"])
+    monkeypatch.setattr(Models, "chat", chat)
+    monkeypatch.setattr(Collection, "search", lambda self, q, k=None: [])
+    events = list(data_collection.ask("How did landings change from 2015 to 2016?"))
+    assert any(e.get("route") == "tables" for e in events)
+    assert not sqlmode.strongly_numeric("What did Steneck find in 2011?")
+
+
+def long_paper(c, name, n):
+    import io
+
+    text = "\n\n".join(f"Section {i}. " + ("Methods use a stock model. " if i == 7 else "Findings show landings rose 12% in 2016. " if i == 11 else "Background on the Gulf of Maine fishery. ") * 25 for i in range(n))
+    data = text.encode()
+    c.add_file(name, io.BytesIO(data), len(data))
+
+
+def test_paper_tools_read_part_of_a_long_paper_and_cite_it(home, monkeypatch):
+    from localrag import papers
+    from localrag.collection import Workspace
+
+    c = Collection.create("lit")
+    long_paper(c, "steneck.txt", 30)
+    c.update()
+    ws = Workspace([c])
+    docs = papers.documents(ws)
+    assert [d["name"] for d in docs] == ["steneck.txt"]
+    found, total = papers.passages(c, docs[0]["key"], list(papers.PROBES.values()), 5000)
+    assert total > len(found) >= 3 and sum(len(p["text"]) for p in found) <= 5000
+    assert found[0]["id"] < found[1]["id"]  # reading order, opening first
+
+    def chat(self, model, messages, **kw):
+        if kw.get("json_schema"):
+            return iter(['{"question": "Q [1]", "data": "D [2]", "methods": "M [1]", "findings": "F | 12% [3]", "limits": ""}'])
+        return iter(["**In one sentence:** about lobsters [1]."])
+    monkeypatch.setattr(Models, "chat", chat)
+    events = list(papers.run(ws, "summarize", docs, "gemma4:e2b"))
+    assert events[0] == {"route": "tool", "tool": "summarize"}
+    assert any("Read " in e.get("note", "") for e in events)
+    assert next(e for e in events if "sources" in e)["sources"][0]["collection"] == "lit"
+    long_paper(c, "other.txt", 30)
+    c.update()
+    docs = papers.documents(ws)
+    events = list(papers.run(ws, "compare", docs, "gemma4:e2b"))
+    table = "".join(e.get("text", "") for e in events)
+    rows = [line for line in table.splitlines() if line.startswith("| ") and "---" not in line]
+    assert len(rows) == 3 and "F / 12%" in rows[1] and "not stated" in rows[1]
+    first = len(papers.passages(c, docs[0]["key"], list(papers.PROBES.values()), papers.EXTRACT_CHARS)[0])
+    assert f"D [{first + 2}]" in rows[2]  # the second document's passages are numbered after the first's
+    with pytest.raises(CollectionError):
+        papers.run(ws, "compare", docs[:1], "gemma4:e2b")
+
+
+def test_notebooks_keep_answers_and_export_markdown_and_word(home):
+    import base64
+
+    from localrag.chats import ChatStore
+    from localrag.notebooks import NotebookStore, decode_images
+
+    chats, nbs = ChatStore(), NotebookStore()
+    chat = chats.create(["data", "papers"])
+    assert chats.get(chat)["collections"] == ["data", "papers"]
+    chats.add(chat, "user", "Landings by year?")
+    sql = {"sql": "SELECT year, v FROM t", "columns": ["year", "v"], "rows": [[2015, 1.5], [2016, 2500000.0]], "more": False}
+    mid = chats.add(chat, "assistant", "They rose to **2.5 million** [1].",
+                    {"route": "tables", "sql": sql, "model": "gemma4:e2b", "collections": ["data"],
+                     "sources": [{"n": 1, "file": "a.pdf", "where": "page 2", "text": "x"}]})
+    nb = nbs.create("Lobster")
+    question, answer = chats.answer(chat, mid)
+    note = nbs.add(nb, "answer", question, answer["content"], {**answer["meta"], "question": question})
+    text = nbs.add(nb, "text", "Next steps", "- check DMR\n- ask Bob\n\n| a | b |\n| --- | --- |\n| 1 | 2 |")
+    nbs.move(text, -1)
+    assert [n["id"] for n in nbs.get(nb)["notes"]] == [text, note]
+    nbs.edit(text, content="1. check DMR\n2. ask Bob")
+    png = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==")
+    images = decode_images({str(note): "data:image/png;base64," + base64.b64encode(png).decode()})
+    name, _, md = nbs.export(nb, "md", images)
+    md = md.decode()
+    assert name == "Lobster.md" and "## Landings by year?" in md and "| 2016 | 2,500,000 |" in md
+    assert "[1] a.pdf, page 2" in md and "data:image/png;base64," in md
+    name, _, body = nbs.export(nb, "docx", images)
+    path = home / name
+    path.write_bytes(body)
+    with zipfile.ZipFile(path) as z:
+        assert "word/media/image1.png" in z.namelist()
+        xml = z.read("word/document.xml").decode()
+    assert "Heading1" in xml and 'w:numId w:val="2"' in xml and "<w:tbl>" in xml
+    pieces, _ = readers.read(path, 100)
+    text = " ".join(p.text for p in pieces)
+    assert "They rose to" in text and "2.5 million" in text and "check DMR" in text and "SELECT year, v FROM t" in text
+    nbs.remove(note)
+    nbs.delete(nb)
+    assert nbs.list() == []
+
+
+def test_api_tool_and_notebook_routes(home, monkeypatch):
+    import io
+    from http.server import ThreadingHTTPServer
+
+    from localrag import app
+
+    a, b = Collection.create("one"), Collection.create("two")
+    a.add_file("a.txt", io.BytesIO(b"Herring bait prices doubled."), 28)
+    b.add_file("b.txt", io.BytesIO(b"Lobster landings peaked in 2016."), 32)
+    a.update()
+    b.update()
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), app.Handler)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{httpd.server_address[1]}"
+
+    def call(path, body=None):
+        req = urllib.request.Request(base + path, None if body is None else json.dumps(body).encode(),
+                                     {"X-Token": app.TOKEN, "Content-Type": "application/json"})
+        return urllib.request.urlopen(req)
+
+    try:
+        chat_id = json.load(call("/api/chats", {"collections": ["one", "two"]}))["id"]
+        lines = [json.loads(x) for x in call(f"/api/chats/{chat_id}/ask", {"question": "What peaked?"})]
+        sources = next(x["sources"] for x in lines if "sources" in x)
+        assert {s["collection"] for s in sources} == {"one", "two"}
+        docs = json.load(call("/api/documents?c=one&c=two"))
+        assert sorted(d["name"] for d in docs) == ["a.txt", "b.txt"]
+        lines = [json.loads(x) for x in call(f"/api/chats/{chat_id}/tool", {"tool": "summarize", "docs": docs[:1]})]
+        assert lines[-1]["done"]
+        saved = json.load(call(f"/api/chats/{chat_id}"))
+        assert saved["collections"] == ["one", "two"] and saved["messages"][2]["meta"]["tool"] == "summarize"
+        nb = json.load(call("/api/notebooks", {"title": "Notes"}))["id"]
+        call(f"/api/notebooks/{nb}/add", {"chat_id": chat_id, "message_id": lines[-1]["message_id"]})
+        call(f"/api/notebooks/{nb}/add", {"title": "Idea", "content": "Check the 2016 peak."})
+        book = json.load(call(f"/api/notebooks/{nb}"))
+        assert [n["kind"] for n in book["notes"]] == ["answer", "text"]
+        assert book["notes"][0]["meta"]["question"].startswith("Summarize")
+        r = call(f"/api/notebooks/{nb}/export", {"format": "docx"})
+        assert r.headers["Content-Disposition"].endswith("Notes.docx") and r.read()[:2] == b"PK"
+        status = json.load(call("/api/status"))
+        assert "state" in status["ollama"]
+    finally:
+        httpd.shutdown()

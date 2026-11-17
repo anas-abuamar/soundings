@@ -311,9 +311,14 @@ class Collection:
         found, missing = self.scan()
         rows, n_tables = {}, 0
         if self.index_path.exists():
-            with self.db() as con:
-                rows = {r["key"]: dict(r) for r in con.execute("SELECT * FROM files")}
-                n_tables = con.execute("SELECT count(*) FROM sql_tables").fetchone()[0]
+            con = self.db()
+            try:
+                with con:
+                    rows = {r["key"]: dict(r) for r in con.execute("SELECT * FROM files")}
+                    n_tables = con.execute("SELECT count(*) FROM sql_tables").fetchone()[0]
+                    self._settle(con, found, rows)
+            finally:
+                con.close()
         files = []
         for key, p in sorted(found.items()):
             r, st = rows.get(key), p.stat()
@@ -336,6 +341,19 @@ class Collection:
         return {"name": self.name, "settings": s, "files": files, "missing": missing,
                 "chunks": sum(f["chunks"] for f in files if f["state"] != "removed"), "tables": n_tables,
                 "pending": sum(f["state"] in ("new", "changed", "removed") for f in files)}
+
+    @staticmethod
+    def _settle(con, found, rows):
+        """A copied or unzipped folder gets new file times. A file whose size is unchanged is checked by its
+        SHA-256; if the content is the same, its new time is recorded, so it does not wait to be indexed again."""
+        for key, p in found.items():
+            r = rows.get(key)
+            if r is None or r["error"] or not r["sha256"]:
+                continue
+            st = p.stat()
+            if r["size"] == st.st_size and r["mtime"] != st.st_mtime and _sha256(p) == r["sha256"]:
+                con.execute("UPDATE files SET mtime = ? WHERE id = ?", (st.st_mtime, r["id"]))
+                r["mtime"] = st.st_mtime
 
     def update(self, progress=None, stop=None):
         """Bring the index up to date: read new and changed files, embed their chunks, drop removed files.
@@ -492,17 +510,18 @@ class Collection:
             return []
         con = self.db()
         try:
-            rows = con.execute("SELECT t.*, f.key FROM sql_tables t JOIN files f ON f.id = t.file_id "
+            rows = con.execute("SELECT t.*, f.key, f.sha256 FROM sql_tables t JOIN files f ON f.id = t.file_id "
                                "ORDER BY t.name").fetchall()
         finally:
             con.close()
         return [{"name": r["name"], "title": r["title"], "kind": r["kind"], "ref": json.loads(r["ref"]),
-                 "rows": r["rows"], "info": json.loads(r["info"]), "key": r["key"], "path": str(self._file(r["key"]))}
+                 "rows": r["rows"], "info": json.loads(r["info"]), "key": r["key"], "path": str(self._file(r["key"])),
+                 "collection": self.name, "cache": str(self.cache_path), "sha256": r["sha256"]}
                 for r in rows]
 
     def sql(self, query, limit=sqlmode.MAX_ROWS):
         """Run your own read-only SELECT over the collection's tables: (columns, rows, more)."""
-        con = sqlmode.open_tables(self.tables(), self.cache_path)
+        con = sqlmode.open_tables(self.tables())
         try:
             return sqlmode.run(con, query, limit)
         finally:
@@ -521,46 +540,139 @@ class Collection:
         _matrices[str(self.index_path)] = (version, ids, m)
         return ids, m
 
-    def search(self, question, k=None):
-        """The k chunks that best match the question, best first."""
-        s = self.settings
-        k = k or s["top_k"]
+    def _candidates(self, qvec, question, pool=50):
+        """The chunks closest in meaning ([(id, cosine)]) and by words ([(id, bm25)]), up to pool of each."""
         if not self.index_path.exists():
-            return []
+            return [], []
         con = self.db()
         try:
             ids, m = self._matrix(con)
-            if not len(ids):
-                return []
-            pool = min(len(ids), 50)
-            q = np.asarray(self.models().embed(s["embed_model"], [query_text(s["embed_model"], question)])[0], np.float32)
-            sims = m @ (q / max(np.linalg.norm(q), 1e-12))
-            top = np.argpartition(-sims, pool - 1)[:pool]
-            by_meaning = [int(ids[j]) for j in top[np.argsort(-sims[top])]]
-            similarity = {int(ids[j]): float(sims[j]) for j in top}
+            if not len(ids) or m.shape[1] != len(qvec):
+                return [], []
+            n = min(len(ids), pool)
+            sims = m @ qvec
+            top = np.argpartition(-sims, n - 1)[:n]
+            meaning = [(int(ids[j]), float(sims[j])) for j in top]
             words = [w for w in re.findall(r"\w+", question.lower()) if w not in STOPWORDS and len(w) > 1]
             by_words = []
             if words:
                 match = " OR ".join('"' + w.replace('"', "") + '"' for w in dict.fromkeys(words))
-                by_words = [r[0] for r in con.execute(
-                    "SELECT rowid FROM chunks_fts WHERE chunks_fts MATCH ? ORDER BY bm25(chunks_fts) LIMIT ?",
-                    (match, pool))]
-            score = {}
-            for ranking in (by_meaning, by_words):
-                for rank, cid in enumerate(ranking):
-                    score[cid] = score.get(cid, 0) + 1 / (60 + rank)
-            best = sorted(score, key=score.get, reverse=True)[:k]
-            rows = {r["id"]: r for r in con.execute(
-                f"SELECT c.id, c.title, c.location, c.text, f.key FROM chunks c JOIN files f ON f.id = c.file_id "
-                f"WHERE c.id IN ({','.join('?' * len(best))})", best)}
+                by_words = [(r[0], r[1]) for r in con.execute(
+                    "SELECT rowid, bm25(chunks_fts) FROM chunks_fts WHERE chunks_fts MATCH ? "
+                    "ORDER BY bm25(chunks_fts) LIMIT ?", (match, n))]
+            return meaning, by_words
         finally:
             con.close()
-        return [{"n": n, "file": rows[cid]["title"], "key": rows[cid]["key"], "where": rows[cid]["location"],
-                 "text": rows[cid]["text"], "similarity": round(similarity.get(cid, 0.0), 3)}
-                for n, cid in enumerate((c for c in best if c in rows), 1)]
+
+    def _chunks(self, ids):
+        if not ids:
+            return {}
+        con = self.db()
+        try:
+            return {r["id"]: dict(r) for r in con.execute(
+                f"SELECT c.id, c.title, c.location, c.text, f.key FROM chunks c JOIN files f ON f.id = c.file_id "
+                f"WHERE c.id IN ({','.join('?' * len(ids))})", list(ids))}
+        finally:
+            con.close()
+
+    def search(self, question, k=None):
+        """The k chunks that best match the question, best first."""
+        return search([self], question, k or self.settings["top_k"])
 
     def chat_model(self, override=None):
-        model = override or self.settings["chat_model"]
+        return Workspace([self]).chat_model(override)
+
+    def ask(self, question, model=None, k=None, mode="auto", history=None):
+        """See Workspace.ask: the same, for this collection alone."""
+        return Workspace([self]).ask(question, model, k, mode, history)
+
+    def answer(self, question, model=None, k=None, mode="auto"):
+        return Workspace([self]).answer(question, model, k, mode)
+
+
+def search(collections, question, k):
+    """Hybrid search over one or more collections: each collection offers its closest chunks by meaning and by
+    words; the two rankings are each made across all collections (cosine similarity is comparable when they share
+    a search model) and merged with reciprocal rank fusion. Returns the k best, numbered from 1."""
+    vecs, meaning, by_words = {}, [], []
+    for c in collections:
+        model = c.settings["embed_model"]
+        if not c.index_path.exists():
+            continue
+        if model not in vecs:
+            v = np.asarray(c.models().embed(model, [query_text(model, question)])[0], np.float32)
+            vecs[model] = v / max(np.linalg.norm(v), 1e-12)
+        mean, words = c._candidates(vecs[model], question)
+        meaning += [(sim, i, cid) for cid, sim in mean for i in [collections.index(c)]]
+        by_words += [(bm, i, cid) for cid, bm in words for i in [collections.index(c)]]
+    meaning.sort(key=lambda x: -x[0])
+    by_words.sort(key=lambda x: x[0])
+    score, similarity = {}, {(i, cid): sim for sim, i, cid in meaning}
+    for ranking in (meaning, by_words):
+        for rank, (_, i, cid) in enumerate(ranking):
+            score[(i, cid)] = score.get((i, cid), 0) + 1 / (60 + rank)
+    best = sorted(score, key=score.get, reverse=True)[:k]
+    rows = {}
+    for i, c in enumerate(collections):
+        found = c._chunks([cid for j, cid in best if j == i])
+        rows.update({(i, cid): r for cid, r in found.items()})
+    out = []
+    for i, cid in best:
+        r = rows.get((i, cid))
+        if r is None:
+            continue
+        c = collections[i]
+        out.append({"n": len(out) + 1, "file": r["title"], "key": r["key"], "path": str(c._file(r["key"])),
+                    "collection": c.name, "where": r["location"], "text": r["text"],
+                    "similarity": round(similarity.get((i, cid), 0.0), 3)})
+    return out
+
+
+class Workspace:
+    """One or more collections asked as one: search ranks the passages of all of them together, and SQL questions
+    see all of their tables. A chat about two collections uses a Workspace of two."""
+
+    def __init__(self, collections):
+        self.collections = list(collections)
+        if not self.collections:
+            raise CollectionError("Pick a collection to ask about: type # in the message box.")
+
+    @classmethod
+    def open(cls, names):
+        return cls([Collection.open(n) for n in dict.fromkeys(names)])
+
+    @property
+    def name(self):
+        return " + ".join(c.name for c in self.collections)
+
+    def models(self):
+        return self.collections[0].models()
+
+    def tables(self):
+        """Every table of every collection. A file in two collections (linked twice, or copied: the same content)
+        appears once; two different files that would get the same name are told apart (ocean_accounts,
+        ocean_accounts_2)."""
+        out, seen, owner, prefix_of = [], set(), {}, {}
+        for c in self.collections:
+            for t in c.tables():
+                same = (t["sha256"] or t["path"], t["title"])
+                if same in seen:
+                    continue
+                seen.add(same)
+                schema, dot, table = t["name"].partition(".")
+                if t["path"] not in prefix_of:
+                    prefix = schema
+                    if owner.get(prefix, t["path"]) != t["path"]:
+                        prefix = sqlmode.unique(prefix, set(owner))
+                    owner[prefix], prefix_of[t["path"]] = t["path"], prefix
+                out.append({**t, "name": prefix_of[t["path"]] + dot + table})
+        return out
+
+    def search(self, question, k=None):
+        return search(self.collections, question, k or max(c.settings["top_k"] for c in self.collections))
+
+    def chat_model(self, override=None):
+        model = override or self.collections[0].settings["chat_model"]
         if model:
             return model
         chat = [m for m in self.models().installed() if not is_embed_model(m)]
@@ -587,8 +699,9 @@ class Collection:
             {"sql": ..., "columns", "rows", "more"} or {"sql": ..., "error": ...}   the query and its result
             {"note": ...}                        for example why it switched from tables to documents
             {"text": ...}                        a piece of the answer
-        mode "auto" uses SQL for how-much / how-many / trend questions when search finds table passages, and
-        documents otherwise; "documents" and "tables" force one route.
+        mode "auto" uses SQL for how-much / how-many / trend questions when search finds table passages (or, for a
+        total, an average or a trend over years, whenever there are tables), and documents otherwise; "documents"
+        and "tables" force one route. If the tables cannot answer, auto falls back to the passages.
         history: earlier (question, answer) pairs of the same chat. A follow-up is first rewritten into a standalone
         question, which is announced as {"searched": ...} and used for search, SQL and the answer."""
         if mode not in ("auto", "documents", "tables"):
@@ -596,7 +709,7 @@ class Collection:
         chat = self.chat_model(model)
         tables = self.tables()
         if mode == "tables" and not tables:
-            raise CollectionError("This collection has no tables to query. Add CSV, Excel, Parquet, SQLite or DuckDB "
+            raise CollectionError("These collections have no tables to query. Add CSV, Excel, Parquet, SQLite or DuckDB "
                                   "files and update the index.")
         if history and is_follow_up(question):
             yield {"stage": "Reading the conversation"}
@@ -606,9 +719,9 @@ class Collection:
                 yield {"searched": question}
         yield {"stage": "Searching your files"}
         hits = [] if mode == "tables" else self.search(question, k)
-        table_keys = {t["key"] for t in tables}
+        table_files = {t["path"] for t in tables}
         if mode == "tables" or (mode == "auto" and tables and sqlmode.looks_numeric(question)
-                                and any(h["key"] in table_keys for h in hits)):
+                                and (sqlmode.strongly_numeric(question) or any(h["path"] in table_files for h in hits))):
             answered, why = yield from self._ask_tables(question, chat, tables)
             if answered:
                 return
@@ -620,7 +733,7 @@ class Collection:
 
     def _ask_documents(self, question, chat, hits):
         if not hits:
-            raise CollectionError("Nothing is indexed in this collection yet. Add files and update the index first.")
+            raise CollectionError("Nothing is indexed here yet. Add files to the collection and update its index first.")
         yield {"route": "documents"}
         yield {"sources": hits}
         yield {"stage": f"Reading {len(hits)} passages"}
@@ -641,7 +754,7 @@ class Collection:
         for t in ranked[:3]:
             pool += [o for o in sqlmode.partners(t, ranked) if o not in pool][:3]
         try:
-            con = sqlmode.open_tables(pool, self.cache_path)
+            con = sqlmode.open_tables(pool)
         except sqlmode.SQLError as e:
             return False, str(e)
         result, query, why = None, None, ""

@@ -4,6 +4,11 @@ Ask questions about your own PDFs, documents, spreadsheets and databases, and ge
 from an AI model that runs **on your computer**. Nothing is uploaded and nobody has to hand their data over:
 each person builds their own private search index from their own files, in a few clicks.
 
+It works like a small co-scientist: ask across several collections at once (your papers *and* the lab's
+database), get number answers as a SQL query with a chart, summarize or compare papers, and keep the answers
+worth keeping, with their sources, in a notebook you can export to Word. The lab download also comes with the
+**Maine Ocean Accounts** database ready to ask, and sets up the model runner (Ollama) by itself.
+
 ```
  your files ──► split into short passages ──► each passage becomes a vector ──► index (one file per collection)
                                                                                      │
@@ -13,7 +18,7 @@ each person builds their own private search index from their own files, in a few
                                                                      ──► the query, its result, and the answer
 ```
 
-Version 0.2.0 (November 2026). Mac, Windows and Linux.
+Version 0.3.0 (November 2026). Mac, Windows and Linux.
 
 "RAG" means retrieval-augmented generation: the model looks your passages up before it answers, instead of
 answering from memory. Nothing is trained or fine-tuned. Adding a file only adds it to the search index, so a
@@ -23,34 +28,74 @@ new file can be asked about right after the index update.
 
 ## Start in three steps
 
-Unzip `local-rag-0.2.0.zip` anywhere you keep programs or documents (not inside a cloud-synced folder, because
-the indexes can be large and change often). You get a folder called `local-rag`.
+**Get it.** Lab members download `local-rag-0.3.0-lab.zip` from the **Releases** page of the private GitHub
+repository (ask for access if you cannot see it). Unzip it anywhere you keep programs or documents (not inside a
+cloud-synced folder, because the indexes can be large and change often). You get a folder called `local-rag`.
 
-1. **Install Ollama**, which runs the AI models: [ollama.com/download](https://ollama.com/download) (free, Mac,
-   Windows, Linux). Open it once.
-2. **Double-click `start.command`** (Mac), `start.bat` (Windows) or run `./start.sh` (Linux).
+1. **Double-click `start.command`** (Mac), `start.bat` (Windows) or run `./start.sh` (Linux).
    The first time it sets up Python and four small packages inside this folder (a minute or two), then opens the
    app in your browser. On a Mac the first double-click may be blocked: right-click `start.command`, choose
    **Open**, then **Open** again. On Windows choose **More info**, then **Run anyway**.
-3. **In the app:**
-   - If a yellow bar offers to **download the search model** (`embeddinggemma`, 620 MB) or a **chat model**, click
-     it. This happens once.
-   - Open **Knowledge** in the sidebar and **make a collection**, one per project ("Lobster papers", "Survey
-     data"). Drop files on it, or type the path of a folder or database to read it where it is, then click
-     **Update index**.
-   - Click **New chat** and ask. The chip above the message box shows which collection you are asking about; click
-     it, or type `#` in the message, to pick another. Click a citation number to read the passage it came from.
-     Questions about numbers in your tables ("total landings by year since 2015") are answered with a SQL query,
-     shown with its result.
-   - The paperclip (or dropping files onto the chat) adds files to the current collection and indexes them
-     straight away. **Stop** ends an answer early. Past chats stay in the sidebar, where you can rename or delete
-     them.
+2. **The app starts Ollama**, which runs the models. If this computer has none, it downloads the official build
+   from GitHub into this folder (`.ollama/`) and checks it against its published checksum: 187 MB on a Mac,
+   1.6 GB on Windows (it includes the graphics-card drivers). Nothing is installed system-wide. If you already use
+   Ollama, it uses yours. On Linux, install Ollama first: `curl -fsSL https://ollama.com/install.sh | sh`.
+3. **Click "Download both"** in the yellow bar: the search model (`embeddinggemma`, 620 MB) and a chat model that
+   suits your computer (4.6 to 19 GB). This happens once.
+
+Then ask. A new chat starts on **Maine Ocean Accounts**, already indexed: try one of the suggestions.
+- **Your own files:** open **Knowledge** in the sidebar and **make a collection**, one per project ("Lobster
+  papers", "Survey data"). Drop files on it, or type the path of a folder or database to read it where it is,
+  then click **Update index**.
+- **Pick what to ask about** with the chips above the message box: click **+** or type `#` to add a collection,
+  **×** to drop one. Ask several at once and their passages are ranked together; each source says which
+  collection it came from. Click a citation number to read the passage.
+- **Numbers** ("lobster value by year since 2010") are answered with a SQL query over the tables, shown with its
+  result as a **chart** or a **table**.
+- **Tools** (next to the paperclip) **summarizes** a paper, puts several in **a table** of aims, data, methods,
+  findings and limits, or **compares** them.
+- **Keep what matters:** the bookmark under an answer saves it, with its sources, query and chart, to a
+  **notebook**. Add your own notes there, reorder them, and export the notebook to **Word** or **Markdown**.
+- The paperclip (or dropping files onto the chat) adds files to the first chosen collection and indexes them
+  straight away. **Stop** ends an answer early. Past chats stay in the sidebar, where you can rename or delete
+  them.
 
 To stop the app, close the terminal window it opened (or press Ctrl+C in it).
 
-**Updating to a new version:** unzip the new version next to the old one, then move the old folder's `collections`
-folder into the new one. Your indexes and added files come with it; nothing needs re-indexing unless the release
-notes say so.
+**Updating to a new version:** unzip the new version next to the old one, then move your own collections, plus
+`chats.sqlite` and `notebooks.sqlite`, from the old folder's `collections` folder into the new one (keep the new
+Maine Ocean Accounts folder: it may be a newer build). Your indexes, chats and notebooks come with them; nothing
+needs re-indexing unless the release notes say so. The models stay where Ollama keeps them and are not downloaded
+again.
+
+---
+
+## Working like a co-scientist
+
+**Ask across collections.** A chat can ask about any number of collections. Search ranks the passages of all of
+them together (by meaning and by words, then merged), and SQL questions see every table of every chosen
+collection. A database that sits in two collections is offered once; two different files that would get the
+same table name are told apart (`ocean_accounts` and `ocean_accounts_2`).
+
+**Charts.** A query result with a year or date column and number columns is drawn as a line chart (up to four
+lines, from one column each or one per group); a category column with numbers, up to 30 rows, as a bar chart.
+Hover for values; the **Table** tab shows every value. Charts have one axis only: a column on a much smaller scale
+is left to the table, with a note saying so.
+
+**Paper tools** (the **Tools** button). A laptop model cannot read a whole paper quickly, so each tool reads a
+chosen part of it: the opening passages, then the passages closest to its aim, data, methods, findings and
+limitations, about 8,000 characters for a summary and 5,000 per paper for a table. The answer says how many
+passages it read and lists them as numbered sources, like any answer.
+- **Summarize a document:** one sentence, the question, data and methods, 3 to 5 findings with their numbers,
+  limitations.
+- **Make a table of several:** one row per document, five columns.
+- **Compare documents:** that table, then where they agree, where they differ and what none of them covers.
+On the 2018 Intel MacBook Pro, expect about a minute per document.
+
+**Notebooks** (sidebar). The bookmark under an answer copies it into a notebook with its question, sources, query,
+result and chart, so it stays even if the chat is deleted. Write your own notes in Markdown, edit any note,
+reorder them, and export the notebook as **Word** (`.docx`: headings, lists, tables, the SQL and its result, the
+charts as pictures, a source list under each answer) or **Markdown** (the charts embedded as pictures).
 
 ---
 
@@ -97,8 +142,10 @@ trend, top 5, above 100, in 2016*, the app answers from your tables instead:
    result in a sentence. If the query fails, the error goes back to the model once to fix it.
 
 Pick where answers come from with the switch above the message box:
-- **Auto** (default): SQL for number questions when your collection has tables, passages for everything else. If
-  the tables cannot answer, it says so and answers from passages.
+- **Auto** (default): SQL for number questions when your collections have tables, passages for everything else.
+  A total, an average, a count or a trend over years ("from 2010 to 2020", "by year") always tries SQL first;
+  other number words ("most", "in 2016") try SQL only when search also finds table passages. If the tables cannot
+  answer, it says so and answers from passages.
 - **Documents**: always passages, with citations.
 - **Tables (SQL)**: always a query.
 
@@ -121,6 +168,11 @@ totals for 2014 to 2018, a count of storms above 100 knots, the top 3 datasets b
 Critical. Each took 37 to 85 s: the model reads the table descriptions, writes a query, then explains the result.
 A question the tables cannot answer, forced into **Tables (SQL)**, got a pointless query that found nothing, and
 the app said it could not answer from the tables.
+
+It is not always right. Asked "What was the total value of Maine lobster landings in 2016?", the same model
+summed every landings series for 2016, lobster or not ($114,728), instead of the lobster value series. The
+query showed the mistake at a glance. With a small model, name the measure the way the data does ("lobster
+landed value"), and check the `WHERE` line. A bigger chat model (on an Apple-silicon Mac) writes better joins.
 
 ---
 
@@ -163,8 +215,12 @@ faster at both steps.
   passages and their vectors) and `settings.json`. **The index contains the text of your files**, so treat it
   like the files themselves. Deleting a collection in the app deletes that folder; linked folders and databases
   are never changed.
-- Chats are kept in `collections/chats.sqlite`, with the passages and query results each answer used. Delete a
-  chat from the sidebar to remove it.
+- Chats are kept in `collections/chats.sqlite`, and notebooks in `collections/notebooks.sqlite`, with the
+  passages and query results each answer used. Delete a chat or a notebook in the app to remove it.
+- The only downloads are the ones you see: uv and Python on first start, Ollama from its official GitHub release
+  if you have none (checked against its published SHA-256), and the models from Ollama's library.
+- **The lab download holds NOEP data.** The Maine Ocean Accounts collection includes the NOEP (E16) tables, which
+  NOEP does not allow to be republished. Keep the lab zip, and any copy of that collection, inside the lab.
 - To share a collection, drop its files in (so they are copied) and zip its folder. Someone who unzips it into
   their own `collections/` can ask questions straight away.
 
@@ -188,6 +244,10 @@ Mac and Linux use `./rag`; on Windows use `rag` (the `rag.bat` file) in a Comman
 
 ```bash
 ./rag ask papers "What did Steneck et al. predict for lobster landings?"
+```
+
+```bash
+./rag ask "papers+Maine Ocean Accounts" "What do the papers and the database say about lobster value since 2010?"
 ```
 
 ```bash
@@ -236,10 +296,13 @@ for event in c.ask("..."):            # what the app streams: stage, route, sour
 | split | `readers.split` | about 1,000 characters per passage, at paragraph then sentence breaks, 150 characters of overlap |
 | embed | `localrag/models.py` | sends passages to Ollama's `/api/embed`, with the prefixes each search model was trained with |
 | store | `localrag/collection.py` | SQLite: passages, one vector per passage, and a full-text (keyword) index |
-| search | `Collection.search` | ranks passages by meaning (vectors) and by exact words (SQLite FTS5), then merges the two rankings (reciprocal rank fusion). Words catch codes, names and numbers that vectors miss |
-| answer | `Collection.ask` | gives the chat model the 5 best passages, numbered, and tells it to answer only from them, cite them, and say so when they do not contain the answer |
+| search | `collection.search` | ranks passages by meaning (vectors) and by exact words (SQLite FTS5), across all the chosen collections, then merges the two rankings (reciprocal rank fusion). Words catch codes, names and numbers that vectors miss |
+| answer | `Workspace.ask` | gives the chat model the 5 best passages, numbered, and tells it to answer only from them, cite them, and say so when they do not contain the answer. A `Workspace` is one or more collections asked as one |
 | tables | `localrag/sql.py` | at index time, describes every table (columns, types, ranges, short value lists); at question time, picks tables, writes and checks the SQL, runs it in the sandbox |
-| chats | `localrag/chats.py`, `Collection.condense` | saves each chat; rewrites a follow-up into a standalone question before searching |
+| chats | `localrag/chats.py`, `Workspace.condense` | saves each chat; rewrites a follow-up into a standalone question before searching |
+| paper tools | `localrag/papers.py` | picks a paper's passages (opening, then closest to aim, data, methods, findings, limits), asks for a summary or for JSON of five fields, builds the table, compares |
+| notebooks | `localrag/notebooks.py`, `localrag/docx.py` | saved answers and notes; Markdown export, and a Word writer that needs no extra package |
+| Ollama | `localrag/runtime.py` | finds or starts Ollama, or downloads the pinned official build (0.40.13) into `.ollama/` and checks its SHA-256 |
 | app | `localrag/app.py`, `localrag/web/index.html` | a small local web server and one page, no outside libraries: chats in a sidebar, a message box with the collection picker and answer mode, a Knowledge page for files and indexes. Stop cuts the connection to Ollama, so the model stops working on an answer nobody will read |
 
 Only new or changed files are re-read (the index keeps each file's size, date and checksum). Changing the search
@@ -248,10 +311,17 @@ model rebuilds the index, because vectors from different models cannot be compar
 **Another model server.** LM Studio or a llama.cpp server works too: set `"server": "openai"` and
 `"base_url": "http://localhost:1234"` in the collection's `settings.json`.
 
-**Tests:** `uv run pytest -q` (about 8 s; a fake model stands in for Ollama).
+**Tests:** `uv run pytest -q` (about 12 s; a fake model stands in for Ollama).
 
-**Making a release:** bump `version` in `pyproject.toml`, run the tests, then `./package.sh`. It writes
-`../dist/local-rag-<version>.zip` with the program only: never your `collections`, `.venv` or caches.
+**Making a release:** bump `version` in `pyproject.toml`, run the tests, then:
+- `./package.sh` writes `../dist/local-rag-<version>.zip`, the program only.
+- `./package.sh --lab` writes `../dist/local-rag-<version>-lab.zip`, the program plus the ready-made Maine Ocean
+  Accounts collection. It builds that collection first, if `build/pack` does not have it, with
+  `tools/build_ocean_pack.py` from `../maine-ocean-accounts-db` (it reuses vectors from an index you already have,
+  so it takes seconds instead of ten minutes).
+Neither zip holds your own collections, chats, notebooks, `.venv`, `.ollama`, caches or git history. Attach the
+lab zip to a release of the **private** repository only (`gh release create v<version> ../dist/local-rag-<version>-lab.zip`),
+because it holds NOEP data.
 
 ---
 
@@ -259,10 +329,12 @@ model rebuilds the index, because vectors from different models cannot be compar
 
 | you see | do this |
 |---|---|
-| red bar "Ollama is not running" | open the Ollama app (Mac: Applications; Windows: Start menu), then **Check again** |
+| red bar "Ollama is not running" | click **Try again**. If it still fails, the bar says why: no internet for the first download, or (on Linux) Ollama is not installed. You can also open the Ollama app yourself |
+| the Ollama download is slow on Windows | it is 1.6 GB once (it includes graphics-card drivers). If you already have Ollama installed, the app uses it instead |
 | a file marked **problem** | the note under it says why: often a password-protected or damaged file |
 | "little or no text found" on a PDF | it is a scan; run OCR on it first |
-| a SQL answer looks wrong | open "SQL query and result" under the answer and check the filters; ask again naming the table or column, or switch to **Tables (SQL)** / **Documents** |
+| a SQL answer looks wrong | open "SQL query" under the result and check the filters; ask again naming the table or column, or switch to **Tables (SQL)** / **Documents** |
+| a number question was answered from documents | switch the mode to **Tables (SQL)**, or name the years or say "total" or "by year" |
 | answers say "I could not find this in your files" | try the words your documents use; in Knowledge, open the collection's **Settings** and raise "Passages per answer" to 8; check the file is marked **indexed** |
 | answers are slow | use a smaller chat model, or lower "Passages per answer" to 3 |
 | `start.bat` stops with an error on Windows | the Windows launcher has not been tried on a Windows PC yet. Fallback: install uv (docs.astral.sh/uv), then in this folder run `uv sync` and `uv run python -m localrag` |

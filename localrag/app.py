@@ -15,9 +15,11 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from . import papers, runtime
 from .chats import ChatStore
-from .collection import DEFAULTS, Collection, CollectionError
+from .collection import DEFAULTS, Collection, CollectionError, Workspace
 from .models import CancelScope, ModelError, Models, is_embed_model, ram_gb, recommended_chat_model
+from .notebooks import NotebookStore, decode_images
 
 PAGE = Path(__file__).with_name("web") / "index.html"
 TOKEN = secrets.token_urlsafe(24)
@@ -89,7 +91,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if not self.allowed():
             return self.send_json({"error": "forbidden"}, 403)
-        parts, _ = self.route()
+        parts, query = self.route()
         try:
             if parts in ([], ["index.html"]):
                 body = PAGE.read_text().replace("__TOKEN__", TOKEN).encode()
@@ -107,6 +109,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(ChatStore().list())
             if len(parts) == 3 and parts[:2] == ["api", "chats"]:
                 return self.send_json(ChatStore().get(parts[2]))
+            if parts == ["api", "notebooks"]:
+                return self.send_json(NotebookStore().list())
+            if len(parts) == 3 and parts[:2] == ["api", "notebooks"]:
+                return self.send_json(NotebookStore().get(parts[2]))
+            if parts == ["api", "documents"]:
+                return self.send_json(papers.documents(Workspace.open(query.get("c", []))))
             if len(parts) == 3 and parts[:2] == ["api", "c"]:
                 c = Collection.open(parts[2])
                 job = {k: v for k, v in JOBS.get(c.name, {}).items() if k != "stop"}
@@ -129,6 +137,9 @@ class Handler(BaseHTTPRequestHandler):
             if parts == ["api", "collections"]:
                 c = Collection.create(self.body_json().get("name", ""))
                 return self.send_json({"name": c.name})
+            if parts == ["api", "ollama", "start"]:
+                runtime.ensure_in_background()
+                return self.send_json({"ok": True})
             if parts == ["api", "pull"]:
                 model = self.body_json().get("model", "").strip()
                 if not model:
@@ -139,12 +150,18 @@ class Handler(BaseHTTPRequestHandler):
             if len(parts) == 4 and parts[:2] == ["api", "c"]:
                 return self.collection_action(Collection.open(parts[2]), parts[3], query)
             if parts == ["api", "chats"]:
-                name = self.body_json().get("collection") or ""
-                if name:
+                names = _names(self.body_json())
+                for name in names:
                     Collection.open(name)  # must exist
-                return self.send_json({"id": ChatStore().create(name)})
+                return self.send_json({"id": ChatStore().create(names)})
             if len(parts) == 4 and parts[:2] == ["api", "chats"]:
                 return self.chat_action(ChatStore(), parts[2], parts[3], self.body_json())
+            if parts == ["api", "notebooks"]:
+                return self.send_json({"id": NotebookStore().create(self.body_json().get("title", ""))})
+            if len(parts) == 4 and parts[:2] == ["api", "notebooks"]:
+                return self.notebook_action(NotebookStore(), parts[2], parts[3], self.body_json())
+            if len(parts) == 4 and parts[:2] == ["api", "notes"]:
+                return self.note_action(NotebookStore(), int(parts[2]), parts[3], self.body_json())
             self.send_json({"error": "not found"}, 404)
         except (CollectionError, ModelError) as e:
             self.send_json({"error": str(e)}, 400)
@@ -190,11 +207,15 @@ class Handler(BaseHTTPRequestHandler):
     def chat_action(self, store, chat_id, action, data):
         if action == "ask":
             return self.ask(store, chat_id, data)
+        if action == "tool":
+            return self.tool(store, chat_id, data)
         if action == "rename":
             store.update(chat_id, title=" ".join(str(data.get("title", "")).split())[:120])
         elif action == "collection":
-            Collection.open(data.get("collection", ""))
-            store.update(chat_id, collection=data["collection"])
+            names = _names(data)
+            for name in names:
+                Collection.open(name)
+            store.update(chat_id, collections=names)
         elif action == "delete":
             store.delete(chat_id)
         else:
@@ -209,25 +230,42 @@ class Handler(BaseHTTPRequestHandler):
                     scope.cancel()
                 return
 
+    def workspace(self, store, chat_id, data):
+        """The chat and the collections it asks about (those sent with the request, else the chat's own)."""
+        chat = store.get(chat_id)
+        names = _names(data) or chat["collections"]
+        if not names:
+            raise CollectionError("Pick a collection to ask about: type # in the message box.")
+        ws = Workspace.open(names)
+        if names != chat["collections"]:
+            store.update(chat_id, collections=names)
+        return chat, names, ws
+
     def ask(self, store, chat_id, data):
-        """Answer in a chat: stream the events of Collection.ask as newline-delimited JSON, then {"done": true},
+        """Answer in a chat: stream the events of Workspace.ask as newline-delimited JSON, then {"done": true},
         and save the question and the answer (with its sources or SQL) to the chat as they finish. If the page
         stops reading (the Stop button), the model is stopped and the partial answer is saved as stopped."""
         question = (data.get("question") or "").strip()
         if not question:
             raise CollectionError("Type a question first.")
-        chat = store.get(chat_id)
-        name = data.get("collection") or chat["collection"]
-        if not name:
-            raise CollectionError("Pick a collection to ask about: type # in the message box.")
-        c = Collection.open(name)
-        if name != chat["collection"]:
-            store.update(chat_id, collection=name)
+        chat, names, ws = self.workspace(store, chat_id, data)
         mode = data.get("mode") or "auto"
-        model = c.chat_model(data.get("model") or None)
+        model = ws.chat_model(data.get("model") or None)
         history = store.history(chat_id)
-        store.add(chat_id, "user", question, {"collection": name})
-        events = c.ask(question, model=model, mode=mode, history=history)
+        store.add(chat_id, "user", question, {"collections": names})
+        events = ws.ask(question, model=model, mode=mode, history=history)
+        self.stream(store, chat_id, events, {"collections": names, "mode": mode, "model": model})
+
+    def tool(self, store, chat_id, data):
+        """Run a paper tool (summarize, extract, compare) in a chat, streamed and saved like an answer."""
+        chat, names, ws = self.workspace(store, chat_id, data)
+        tool, docs = data.get("tool", ""), data.get("docs") or []
+        model = ws.chat_model(data.get("model") or None)
+        events = papers.run(ws, tool, docs, model)  # checks the tool and the number of documents first
+        store.add(chat_id, "user", papers.request_text(tool, docs), {"collections": names, "tool": tool, "docs": docs})
+        self.stream(store, chat_id, events, {"collections": names, "model": model, "tool": tool})
+
+    def stream(self, store, chat_id, events, meta):
         self.send_response(200)
         self.send_header("Content-Type", "application/x-ndjson")
         self.send_header("Cache-Control", "no-store")
@@ -237,7 +275,7 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write((json.dumps(obj) + "\n").encode())
             self.wfile.flush()
 
-        text, meta, stopped = [], {"collection": name, "mode": mode, "model": model}, False
+        text, stopped = [], False
         scope, finished = CancelScope(), threading.Event()
         threading.Thread(target=self.watch_disconnect, args=(scope, finished), daemon=True).start()
         try:
@@ -276,6 +314,55 @@ class Handler(BaseHTTPRequestHandler):
             except (BrokenPipeError, ConnectionResetError):
                 pass
 
+    # -- notebooks ----------------------------------------------------------------------------------------------
+    def notebook_action(self, nbs, notebook_id, action, data):
+        if action == "add":
+            if data.get("chat_id"):
+                question, answer = ChatStore().answer(data["chat_id"], int(data["message_id"]))
+                meta = {k: answer["meta"][k] for k in ("collections", "model", "route", "sources", "sql", "searched",
+                                                        "tool", "notes") if answer["meta"].get(k)}
+                meta.update(question=question, created=answer["created"], chat_id=data["chat_id"])
+                note = nbs.add(notebook_id, "answer", data.get("title") or question, answer["content"], meta)
+            else:
+                note = nbs.add(notebook_id, "text", data.get("title", ""), data.get("content", ""))
+            return self.send_json({"id": note})
+        if action == "export":
+            name, ctype, body = nbs.export(notebook_id, data.get("format", "md"), decode_images(data.get("images")))
+            self.send_response(200)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Content-Disposition", f"attachment; filename*=UTF-8''{urllib.parse.quote(name)}")
+            self.end_headers()
+            return self.wfile.write(body)
+        if action == "rename":
+            nbs.rename(notebook_id, data.get("title", ""))
+        elif action == "delete":
+            nbs.delete(notebook_id)
+        else:
+            return self.send_json({"error": "not found"}, 404)
+        self.send_json({"ok": True})
+
+    def note_action(self, nbs, note_id, action, data):
+        if action == "edit":
+            nbs.edit(note_id, data.get("title"), data.get("content"))
+        elif action == "move":
+            nbs.move(note_id, int(data.get("step", 0)))
+        elif action == "delete":
+            nbs.remove(note_id)
+        else:
+            return self.send_json({"error": "not found"}, 404)
+        self.send_json({"ok": True})
+
+
+def _names(data):
+    """Collection names from a request: {"collections": [...]} or, as older pages send, {"collection": name}."""
+    names = data.get("collections")
+    if names is None:
+        names = [data["collection"]] if data.get("collection") else []
+    if not isinstance(names, list):
+        raise CollectionError("collections must be a list of names.")
+    return [str(n) for n in dict.fromkeys(names) if n]
+
 
 def _peer_closed(conn):
     """True once the browser has closed its end of the connection (the Stop button aborts the request)."""
@@ -292,7 +379,8 @@ def summary(c):
 
 
 def status():
-    out = {"ram_gb": round(ram_gb()), "embed_model": DEFAULTS["embed_model"], "pulls": PULLS}
+    out = {"ram_gb": round(ram_gb()), "embed_model": DEFAULTS["embed_model"], "pulls": PULLS,
+           "ollama": dict(runtime.STATE)}
     out["recommended"], out["recommended_size"] = recommended_chat_model()
     try:
         installed = _models().installed()
@@ -302,7 +390,7 @@ def status():
     return out
 
 
-def serve(port=8765, open_browser=True):
+def serve(port=8765, open_browser=True, start_ollama=True):
     for p in range(port, port + 20):
         try:
             httpd = ThreadingHTTPServer(("127.0.0.1", p), Handler)
@@ -314,9 +402,13 @@ def serve(port=8765, open_browser=True):
     httpd.daemon_threads = True
     url = f"http://127.0.0.1:{httpd.server_address[1]}/"
     print(f"Local RAG is running at {url}\nIt only listens to this computer. Press Ctrl+C to stop it.", flush=True)
+    if start_ollama:
+        runtime.ensure_in_background()
     if open_browser:
         threading.Timer(0.5, webbrowser.open, args=(url,)).start()
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:
         print("\nStopped.")
+    finally:
+        runtime.stop()
