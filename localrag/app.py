@@ -5,7 +5,9 @@ Nothing here talks to the internet. The page talks to this server; this server t
 in your browser cannot use the server.
 """
 import json
+import select
 import secrets
+import socket
 import threading
 import traceback
 import urllib.parse
@@ -15,7 +17,7 @@ from pathlib import Path
 
 from .chats import ChatStore
 from .collection import DEFAULTS, Collection, CollectionError
-from .models import ModelError, Models, is_embed_model, ram_gb, recommended_chat_model
+from .models import CancelScope, ModelError, Models, is_embed_model, ram_gb, recommended_chat_model
 
 PAGE = Path(__file__).with_name("web") / "index.html"
 TOKEN = secrets.token_urlsafe(24)
@@ -199,6 +201,14 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json({"error": "not found"}, 404)
         self.send_json({"ok": True})
 
+    def watch_disconnect(self, scope, finished):
+        """While an answer streams, notice the page hanging up and stop the model straight away."""
+        while not finished.is_set():
+            if _peer_closed(self.connection):
+                if not finished.is_set():
+                    scope.cancel()
+                return
+
     def ask(self, store, chat_id, data):
         """Answer in a chat: stream the events of Collection.ask as newline-delimited JSON, then {"done": true},
         and save the question and the answer (with its sources or SQL) to the chat as they finish. If the page
@@ -228,7 +238,10 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.flush()
 
         text, meta, stopped = [], {"collection": name, "mode": mode, "model": model}, False
+        scope, finished = CancelScope(), threading.Event()
+        threading.Thread(target=self.watch_disconnect, args=(scope, finished), daemon=True).start()
         try:
+            scope.__enter__()
             for event in events:
                 if "text" in event:
                     text.append(event["text"])
@@ -241,12 +254,18 @@ class Handler(BaseHTTPRequestHandler):
                 line(event)
         except (BrokenPipeError, ConnectionResetError):
             stopped = True
-        except (CollectionError, ModelError) as e:
-            meta["error"] = str(e)
-        except Exception as e:
-            traceback.print_exc()
-            meta["error"] = f"Unexpected error: {e}"
+        except Exception as e:  # after Stop, the model's connection is cut and its read fails: not an error
+            if scope.cancelled:
+                stopped = True
+            elif isinstance(e, (CollectionError, ModelError)):
+                meta["error"] = str(e)
+            else:
+                traceback.print_exc()
+                meta["error"] = f"Unexpected error: {e}"
         finally:
+            finished.set()
+            scope.__exit__()
+            stopped = stopped or scope.cancelled
             events.close()  # also closes the model's stream, so Ollama stops generating
             if stopped:
                 meta["stopped"] = True
@@ -258,9 +277,18 @@ class Handler(BaseHTTPRequestHandler):
                 pass
 
 
+def _peer_closed(conn):
+    """True once the browser has closed its end of the connection (the Stop button aborts the request)."""
+    try:
+        readable, _, _ = select.select([conn], [], [], 0.5)
+        return bool(readable) and conn.recv(1, socket.MSG_PEEK) == b""
+    except (OSError, ValueError):  # the connection is already closed
+        return True
+
+
 def summary(c):
     s = c.status()
-    return {"name": c.name, "chunks": s["chunks"], "pending": s["pending"], "files": len(s["files"])}
+    return {"name": c.name, "chunks": s["chunks"], "pending": s["pending"], "files": len(s["files"]), "tables": s["tables"]}
 
 
 def status():

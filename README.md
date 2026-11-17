@@ -13,7 +13,7 @@ each person builds their own private search index from their own files, in a few
                                                                      ──► the query, its result, and the answer
 ```
 
-Version 0.1.0 (November 2026). Mac, Windows and Linux.
+Version 0.2.0 (November 2026). Mac, Windows and Linux.
 
 "RAG" means retrieval-augmented generation: the model looks your passages up before it answers, instead of
 answering from memory. Nothing is trained or fine-tuned. Adding a file only adds it to the search index, so a
@@ -23,7 +23,7 @@ new file can be asked about right after the index update.
 
 ## Start in three steps
 
-Unzip `local-rag-0.1.0.zip` anywhere you keep programs or documents (not inside a cloud-synced folder, because
+Unzip `local-rag-0.2.0.zip` anywhere you keep programs or documents (not inside a cloud-synced folder, because
 the indexes can be large and change often). You get a folder called `local-rag`.
 
 1. **Install Ollama**, which runs the AI models: [ollama.com/download](https://ollama.com/download) (free, Mac,
@@ -35,12 +35,16 @@ the indexes can be large and change often). You get a folder called `local-rag`.
 3. **In the app:**
    - If a yellow bar offers to **download the search model** (`embeddinggemma`, 620 MB) or a **chat model**, click
      it. This happens once.
-   - **Make a collection** on the left, one per project ("Lobster papers", "Survey data").
-   - **Add data**: drop files on the box, or type the path of a folder or database to read it where it is.
-   - Click **Update index**.
-   - **Ask** in the box on the right. Click a citation number to see the passage it came from. Questions about
-     numbers in your tables ("total landings by year since 2015") are answered with a SQL query, shown with its
-     result.
+   - Open **Knowledge** in the sidebar and **make a collection**, one per project ("Lobster papers", "Survey
+     data"). Drop files on it, or type the path of a folder or database to read it where it is, then click
+     **Update index**.
+   - Click **New chat** and ask. The chip above the message box shows which collection you are asking about; click
+     it, or type `#` in the message, to pick another. Click a citation number to read the passage it came from.
+     Questions about numbers in your tables ("total landings by year since 2015") are answered with a SQL query,
+     shown with its result.
+   - The paperclip (or dropping files onto the chat) adds files to the current collection and indexes them
+     straight away. **Stop** ends an answer early. Past chats stay in the sidebar, where you can rename or delete
+     them.
 
 To stop the app, close the terminal window it opened (or press Ctrl+C in it).
 
@@ -72,9 +76,11 @@ notes say so.
   "Recognize text", or the free `ocrmypdf`).
 - **Big tables** are answered with SQL (next section). For search, a table over 10,000 rows is only described (its
   columns and first 30 rows), because embedding millions of rows would take hours on a laptop. Raise the limit
-  under **Settings** if you want more rows findable by search.
-- **Each question stands alone.** The app does not remember the previous question, so write "lobster landings in
-  2019", not "and in 2019?".
+  under the collection's **Settings** (in Knowledge) if you want more rows findable by search.
+- **Follow-up questions work.** In a chat, "and in 2019?" or "what about Hancock?" is first rewritten into a
+  standalone question using the last few answers; the rewrite is shown as "Searched for" under the answer. That
+  costs one short extra model call (about 10 s on a laptop without a GPU), so a question that names everything
+  it needs is a little faster.
 
 ---
 
@@ -90,14 +96,14 @@ trend, top 5, above 100, in 2016*, the app answers from your tables instead:
 3. It runs the query, read-only, and shows you **the query and its result table**, then the model explains the
    result in a sentence. If the query fails, the error goes back to the model once to fix it.
 
-Pick where answers come from with the switch above the question box:
+Pick where answers come from with the switch above the message box:
 - **Auto** (default): SQL for number questions when your collection has tables, passages for everything else. If
   the tables cannot answer, it says so and answers from passages.
 - **Documents**: always passages, with citations.
 - **Tables (SQL)**: always a query.
 
 Every table in a CSV, TSV, Parquet, Excel, SQLite or DuckDB file can be queried, at any size: SQL reads the whole
-table, not the 10,000-row search sample. The data card lists them under "tables can be queried with SQL".
+table, not the 10,000-row search sample. Each collection's page in Knowledge lists them under "tables can answer questions with SQL".
 
 **Safe by design.** Each question gets a throwaway in-memory DuckDB that holds only views of the chosen tables.
 Your files are opened read-only, every other file on the computer is blocked, the settings are locked, only a
@@ -157,6 +163,8 @@ faster at both steps.
   passages and their vectors) and `settings.json`. **The index contains the text of your files**, so treat it
   like the files themselves. Deleting a collection in the app deletes that folder; linked folders and databases
   are never changed.
+- Chats are kept in `collections/chats.sqlite`, with the passages and query results each answer used. Delete a
+  chat from the sidebar to remove it.
 - To share a collection, drop its files in (so they are copied) and zip its folder. Someone who unzips it into
   their own `collections/` can ask questions straight away.
 
@@ -231,7 +239,8 @@ for event in c.ask("..."):            # what the app streams: stage, route, sour
 | search | `Collection.search` | ranks passages by meaning (vectors) and by exact words (SQLite FTS5), then merges the two rankings (reciprocal rank fusion). Words catch codes, names and numbers that vectors miss |
 | answer | `Collection.ask` | gives the chat model the 5 best passages, numbered, and tells it to answer only from them, cite them, and say so when they do not contain the answer |
 | tables | `localrag/sql.py` | at index time, describes every table (columns, types, ranges, short value lists); at question time, picks tables, writes and checks the SQL, runs it in the sandbox |
-| app | `localrag/app.py`, `localrag/web/index.html` | a small local web server and one page, no outside libraries |
+| chats | `localrag/chats.py`, `Collection.condense` | saves each chat; rewrites a follow-up into a standalone question before searching |
+| app | `localrag/app.py`, `localrag/web/index.html` | a small local web server and one page, no outside libraries: chats in a sidebar, a message box with the collection picker and answer mode, a Knowledge page for files and indexes. Stop cuts the connection to Ollama, so the model stops working on an answer nobody will read |
 
 Only new or changed files are re-read (the index keeps each file's size, date and checksum). Changing the search
 model rebuilds the index, because vectors from different models cannot be compared.
@@ -254,7 +263,7 @@ model rebuilds the index, because vectors from different models cannot be compar
 | a file marked **problem** | the note under it says why: often a password-protected or damaged file |
 | "little or no text found" on a PDF | it is a scan; run OCR on it first |
 | a SQL answer looks wrong | open "SQL query and result" under the answer and check the filters; ask again naming the table or column, or switch to **Tables (SQL)** / **Documents** |
-| answers say "I could not find this in your files" | try the words your documents use; open **Settings** and raise "Passages per answer" to 8; check the file is marked **indexed** |
+| answers say "I could not find this in your files" | try the words your documents use; in Knowledge, open the collection's **Settings** and raise "Passages per answer" to 8; check the file is marked **indexed** |
 | answers are slow | use a smaller chat model, or lower "Passages per answer" to 3 |
 | `start.bat` stops with an error on Windows | the Windows launcher has not been tried on a Windows PC yet. Fallback: install uv (docs.astral.sh/uv), then in this folder run `uv sync` and `uv run python -m localrag` |
 | the app does not open | the terminal window shows the address, usually `http://127.0.0.1:8765/`; open it in your browser |

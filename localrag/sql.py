@@ -42,7 +42,7 @@ CUES = re.compile(r"\b(how (many|much)|total|sum|average|mean|median|max(imum)?|
                   r"county|port|species|state|region|town)|trend|rank(ed)?|top \d+|percent(age)?|share of|growth|"
                   r"grew|fell|rose|change[ds]?|compare[ds]?|between \d{4} and \d{4}|from \d{4} to \d{4}|in \d{4}|"
                   r"since \d{4}|each year|annual(ly)?|most|least|fewest|(more|fewer|less|greater) than|"
-                  r"(above|below|over|under) \d+|at (least|most)|which \d+|top|bottom)\b", re.I)
+                  r"(above|below|over|under) \d+|at (least|most)|which \d+|bottom \d+)\b", re.I)
 QUERY_WORDS = set("""total average mean median many much number count highest lowest largest smallest biggest most
 least each every show list give table tables data between from since during year years month months annual
 annually trend change changes changed compare compared percent percentage share sum rank ranked""".split())

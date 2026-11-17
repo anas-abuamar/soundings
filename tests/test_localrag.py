@@ -381,6 +381,7 @@ def test_extract_sql_and_routing_cues():
     assert sqlmode.looks_numeric("Which 3 datasets have the most series?")
     assert sqlmode.looks_numeric("storms with winds above 100")
     assert not sqlmode.looks_numeric("What did Steneck et al. predict?")
+    assert not sqlmode.looks_numeric("Which datasets cover bottom temperature?")
 
 
 # -- chats and follow-up questions -----------------------------------------------------------------------------
@@ -458,3 +459,34 @@ def test_chat_api_streams_and_saves_the_answer(home):
         assert answer["meta"]["sources"][0]["file"] == "notes.txt"
     finally:
         httpd.shutdown()
+
+
+def test_stop_cuts_the_model_connection_even_before_it_answers():
+    """A fake model server that accepts the request and then says nothing, like Ollama reading a long prompt."""
+    import socket as so
+    import time
+
+    from localrag.models import CancelScope, ModelError
+
+    server = so.socket()
+    server.bind(("127.0.0.1", 0))
+    server.listen()
+    port = server.getsockname()[1]
+    held = []
+    threading.Thread(target=lambda: held.append(server.accept()), daemon=True).start()
+    scope, result = CancelScope(), {}
+
+    def ask():
+        with scope:
+            try:
+                list(Models("ollama", f"http://127.0.0.1:{port}").chat("m", [{"role": "user", "content": "hi"}]))
+            except ModelError as e:
+                result["error"] = str(e)
+    t = threading.Thread(target=ask)
+    t.start()
+    time.sleep(0.5)  # the request is sent; the "model" is silent
+    t0 = time.time()
+    scope.cancel()
+    t.join(5)
+    assert not t.is_alive() and time.time() - t0 < 2 and result["error"] == "Stopped."
+    server.close()

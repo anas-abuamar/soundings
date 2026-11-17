@@ -5,163 +5,319 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Local RAG</title>
 <style>
+/* Layout: a sidebar of chats and knowledge on the left; the chat thread centred with a floating composer below. */
 :root {
-  --bg: #f5f6f8; --surface: #ffffff; --sunken: #eef1f4; --text: #1b1f24; --muted: #5d6875; --border: #dfe4ea;
-  --accent: #0e6a87; --accent-text: #ffffff; --accent-soft: #e2f0f5; --ok: #1d7a46; --warn: #9a6200; --bad: #b42318;
-  --ok-soft: #e4f4ea; --warn-soft: #fbf0dc; --bad-soft: #fdecea; --radius: 10px;
+  --bg: #ffffff; --side: #f5f7f8; --surface: #ffffff; --sunken: #f0f3f5; --hover: #e9edf0; --text: #182026;
+  --muted: #5c6873; --faint: #8b96a0; --border: #e1e6ea; --accent: #0e6a87; --accent-text: #ffffff;
+  --accent-soft: #e0eef3; --ok: #1d7a46; --ok-soft: #e3f3e9; --warn: #946000; --warn-soft: #fbf0da; --bad: #b42318;
+  --bad-soft: #fdeceb; --shadow: 0 6px 28px rgba(18, 32, 40, 0.09); --radius: 14px;
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 }
 @media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #0f1216; --surface: #171b21; --sunken: #11151a; --text: #e5e8ed; --muted: #98a3b1; --border: #29303a;
-    --accent: #4db0cf; --accent-text: #08151a; --accent-soft: #15303a; --ok: #5cc98a; --warn: #e7b04f; --bad: #f2877d;
-    --ok-soft: #12291d; --warn-soft: #2e2410; --bad-soft: #301615;
+  :root:not([data-theme="light"]) {
+    --bg: #15191c; --side: #101316; --surface: #1c2125; --sunken: #191d21; --hover: #252b30; --text: #e4e8eb;
+    --muted: #9ba5ae; --faint: #6e7984; --border: #2a3137; --accent: #4fb2d0; --accent-text: #07161b;
+    --accent-soft: #15313a; --ok: #5cc98a; --ok-soft: #13281c; --warn: #e5ae4e; --warn-soft: #2d2410; --bad: #f1877c;
+    --bad-soft: #301716; --shadow: 0 6px 28px rgba(0, 0, 0, 0.4); color-scheme: dark;
   }
+}
+:root[data-theme="dark"] {
+  --bg: #15191c; --side: #101316; --surface: #1c2125; --sunken: #191d21; --hover: #252b30; --text: #e4e8eb;
+  --muted: #9ba5ae; --faint: #6e7984; --border: #2a3137; --accent: #4fb2d0; --accent-text: #07161b;
+  --accent-soft: #15313a; --ok: #5cc98a; --ok-soft: #13281c; --warn: #e5ae4e; --warn-soft: #2d2410; --bad: #f1877c;
+  --bad-soft: #301716; --shadow: 0 6px 28px rgba(0, 0, 0, 0.4); color-scheme: dark;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
-body { background: var(--bg); color: var(--text); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+body { background: var(--bg); color: var(--text); font: 15px/1.55 var(--font); overflow: hidden; }
 button, input, select, textarea { font: inherit; color: inherit; }
-button { cursor: pointer; border: 1px solid var(--border); background: var(--surface); border-radius: 8px; padding: 7px 14px; }
-button:hover { border-color: var(--accent); }
-button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); font-weight: 600; }
-button.primary:disabled, button:disabled { opacity: .5; cursor: default; }
-button.link { border: 0; background: none; padding: 2px 4px; color: var(--muted); font-size: 13px; }
-button.link:hover { color: var(--bad); }
-input[type=text], select, textarea { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px; min-width: 0; }
-input[type=text]:focus, textarea:focus, select:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
+button { cursor: pointer; }
+a { color: var(--accent); }
+svg.i { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .muted { color: var(--muted); }
 .small { font-size: 13px; }
+code { font-family: var(--mono); font-size: 0.88em; background: var(--sunken); padding: 1px 5px; border-radius: 5px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 
-header { display: flex; align-items: center; gap: 16px; padding: 12px 20px; border-bottom: 1px solid var(--border); background: var(--surface); flex-wrap: wrap; }
-.brand { display: flex; align-items: center; gap: 10px; margin-right: auto; }
-.brand svg { flex: none; }
-.brand b { font-size: 17px; }
-.pill { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; padding: 4px 10px; border-radius: 99px; background: var(--sunken); }
-.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+.app { display: grid; grid-template-columns: 264px minmax(0, 1fr); height: 100%; }
+.app.collapsed { grid-template-columns: 0 minmax(0, 1fr); }
+
+/* sidebar */
+.sidebar { background: var(--side); border-right: 1px solid var(--border); display: flex; flex-direction: column; min-width: 0; overflow: hidden; }
+.app.collapsed .sidebar { border-right: 0; }
+.side-top { display: flex; align-items: center; gap: 8px; padding: 14px 12px 8px 16px; }
+.brand { display: flex; align-items: center; gap: 9px; text-decoration: none; color: var(--text); font-weight: 650; font-size: 16px; margin-right: auto; }
+.logo { width: 26px; height: 26px; border-radius: 7px; background: var(--accent); display: grid; place-items: center; flex: none; }
+.logo svg { width: 16px; height: 16px; stroke: var(--accent-text); fill: none; stroke-width: 2.2; stroke-linecap: round; }
+.icon-btn { border: 0; background: none; color: var(--muted); width: 34px; height: 34px; border-radius: 9px; display: inline-grid; place-items: center; }
+.icon-btn:hover { background: var(--hover); color: var(--text); }
+.side-nav { display: grid; gap: 2px; padding: 4px 8px 10px; }
+.side-link { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; border: 0; background: none; color: var(--text); text-decoration: none; font-size: 14.5px; text-align: left; }
+.side-link:hover, .side-link.on { background: var(--hover); }
+.chats { flex: 1; overflow-y: auto; padding: 0 8px 12px; }
+.group-label { font-size: 12px; color: var(--faint); font-weight: 600; padding: 14px 10px 4px; }
+.chat-item { position: relative; display: flex; align-items: center; border-radius: 9px; }
+.chat-item a { flex: 1; min-width: 0; padding: 7px 10px; color: var(--text); text-decoration: none; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chat-item:hover, .chat-item.on { background: var(--hover); }
+.chat-item .acts { display: none; gap: 0; padding-right: 2px; }
+.chat-item:hover .acts, .chat-item.on .acts, .chat-item:focus-within .acts { display: flex; }
+.chat-item .acts button { width: 28px; height: 28px; }
+.chat-item input { flex: 1; min-width: 0; margin: 2px; padding: 5px 8px; border: 1px solid var(--accent); border-radius: 7px; background: var(--surface); font-size: 14px; }
+.side-empty { padding: 10px; font-size: 13px; color: var(--faint); }
+.side-foot { border-top: 1px solid var(--border); padding: 10px 12px; display: flex; align-items: center; gap: 8px; }
+.pill { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--muted); margin-right: auto; min-width: 0; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); flex: none; }
 .dot.ok { background: var(--ok); } .dot.bad { background: var(--bad); }
-header label { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+.scrim { display: none; }
 
-.banner { margin: 16px 20px 0; padding: 12px 16px; border-radius: var(--radius); background: var(--warn-soft); display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+/* main */
+.main { display: flex; flex-direction: column; min-width: 0; height: 100%; position: relative; }
+.topbar { display: flex; align-items: center; gap: 6px; padding: 10px 14px; min-height: 56px; }
+.model-pick { position: relative; display: inline-flex; align-items: center; }
+.model-pick select { appearance: none; border: 0; background: transparent; font-size: 16px; font-weight: 650; padding: 6px 28px 6px 10px; border-radius: 10px; cursor: pointer; max-width: 60vw; field-sizing: content; }
+.model-pick select:hover { background: var(--hover); }
+.model-pick svg { position: absolute; right: 8px; pointer-events: none; color: var(--muted); width: 16px; height: 16px; }
+.view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.banners { display: grid; gap: 8px; padding: 0 16px; }
+.banner { max-width: 820px; width: 100%; margin: 0 auto; padding: 11px 14px; border-radius: 12px; background: var(--warn-soft); display: flex; gap: 12px; align-items: center; flex-wrap: wrap; font-size: 14px; }
 .banner.bad { background: var(--bad-soft); }
-.banner .grow { flex: 1 1 300px; }
-progress { width: 100%; height: 8px; accent-color: var(--accent); }
+.banner .grow { flex: 1 1 280px; }
+progress { width: 100%; height: 6px; accent-color: var(--accent); }
 
-.layout { display: grid; grid-template-columns: 240px 1fr; min-height: calc(100% - 60px); }
-nav { border-right: 1px solid var(--border); padding: 16px 12px; background: var(--surface); }
-nav h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 8px 8px; }
-.coll { display: flex; justify-content: space-between; align-items: center; width: 100%; text-align: left; border: 0; background: none; padding: 8px 10px; border-radius: 8px; margin-bottom: 2px; }
-.coll:hover { background: var(--sunken); }
-.coll.active { background: var(--accent-soft); font-weight: 600; }
-.coll .count { font-size: 12px; color: var(--muted); font-weight: 400; }
-.newcoll { display: flex; gap: 6px; margin-top: 12px; }
-.newcoll input { flex: 1; width: 100%; }
+/* chat */
+.thread { flex: 1; overflow-y: auto; padding: 8px 16px 24px; scroll-behavior: smooth; }
+.thread-inner { max-width: 780px; margin: 0 auto; display: grid; gap: 26px; }
+.msg-user { justify-self: end; max-width: 82%; background: var(--sunken); padding: 10px 15px; border-radius: 18px 18px 6px 18px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.msg-ai { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 12px; }
+.msg-ai .logo { width: 28px; height: 28px; border-radius: 50%; margin-top: 1px; }
+.msg-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; font-size: 13px; color: var(--muted); margin-bottom: 4px; }
+.msg-head b { color: var(--text); font-weight: 650; }
+.tag { font-size: 11.5px; padding: 1px 8px; border-radius: 99px; background: var(--sunken); color: var(--muted); white-space: nowrap; }
+.tag.sql { background: var(--accent-soft); color: var(--accent); }
+.tag.stopped { background: var(--warn-soft); color: var(--warn); }
+.searched { font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+.note { font-size: 13px; color: var(--warn); margin-bottom: 6px; }
+.md { overflow-wrap: anywhere; }
+.md > :first-child { margin-top: 0; } .md > :last-child { margin-bottom: 0; }
+.md p { margin: 0 0 10px; }
+.md ul, .md ol { margin: 0 0 10px; padding-left: 22px; }
+.md li { margin: 2px 0; }
+.md h4 { margin: 14px 0 6px; font-size: 15.5px; }
+.md pre { background: var(--sunken); border-radius: 10px; padding: 10px 12px; overflow-x: auto; font: 13px/1.5 var(--mono); }
+.md pre code { background: none; padding: 0; }
+.md .tbl { overflow-x: auto; margin: 0 0 10px; }
+.md table { border-collapse: collapse; font-size: 14px; }
+.md th, .md td { border: 1px solid var(--border); padding: 5px 10px; text-align: left; }
+.cite { border: 0; padding: 0 5px; margin: 0 1px; font-size: 11px; font-weight: 700; border-radius: 6px; background: var(--accent-soft); color: var(--accent); vertical-align: 1px; line-height: 1.6; }
+.thinking { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 14px; }
+.dots { display: inline-flex; gap: 4px; }
+.dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); opacity: .35; animation: blink 1.2s infinite; }
+.dots i:nth-child(2) { animation-delay: .2s; } .dots i:nth-child(3) { animation-delay: .4s; }
+@keyframes blink { 40% { opacity: 1; } }
+.err { color: var(--bad); font-size: 14px; }
+.sqlbox { margin-top: 12px; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+.sqlbox summary { cursor: pointer; padding: 8px 12px; font-size: 13px; color: var(--muted); background: var(--sunken); list-style: none; display: flex; gap: 8px; align-items: center; }
+.sqlbox summary::-webkit-details-marker { display: none; }
+.sqlbox pre { margin: 0; padding: 10px 12px; font: 12.5px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; border-bottom: 1px solid var(--border); }
+.result { overflow: auto; max-height: 300px; }
+.result table { border-collapse: collapse; font-size: 13px; min-width: 50%; }
+.result th, .result td { padding: 5px 12px; border-bottom: 1px solid var(--border); text-align: left; white-space: nowrap; }
+.result th { position: sticky; top: 0; background: var(--surface); font-weight: 600; }
+.result td.num, .result th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.rowcount { font-size: 12px; color: var(--muted); padding: 6px 12px; }
+.sources { margin-top: 12px; display: grid; gap: 8px; }
+.src-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.src-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; border: 1px solid var(--border); background: var(--surface); border-radius: 99px; padding: 3px 10px 3px 4px; font-size: 12.5px; color: var(--muted); }
+.src-chip:hover, .src-chip.on { border-color: var(--accent); color: var(--text); }
+.src-chip .n { display: inline-grid; place-items: center; min-width: 18px; height: 18px; border-radius: 99px; background: var(--accent-soft); color: var(--accent); font-weight: 700; font-size: 11px; padding: 0 4px; }
+.src-chip .f { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 240px; }
+.src-panel { background: var(--sunken); border-radius: 12px; padding: 10px 14px; font-size: 13.5px; }
+.src-panel .t { font-weight: 600; margin-bottom: 4px; overflow-wrap: anywhere; }
+.src-panel .x { white-space: pre-wrap; color: var(--muted); max-height: 240px; overflow-y: auto; overflow-wrap: anywhere; }
+.msg-acts { display: flex; gap: 2px; margin-top: 6px; opacity: 0.55; }
+.msg-ai:hover .msg-acts, .msg-acts:focus-within { opacity: 1; }
+.msg-acts .icon-btn { width: 30px; height: 30px; }
 
-main { padding: 20px; min-width: 0; }
-.title { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
-.title h1 { font-size: 22px; margin: 0; }
-.cols { display: grid; grid-template-columns: minmax(280px, 360px) minmax(0, 1fr); gap: 20px; align-items: start; }
-.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; margin-bottom: 16px; }
-.card h3 { margin: 0 0 4px; font-size: 15px; display: flex; align-items: center; gap: 8px; }
-.step { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--accent); color: var(--accent-text); font-size: 12px; font-weight: 700; }
-.drop { margin-top: 12px; border: 2px dashed var(--border); border-radius: var(--radius); padding: 22px 14px; text-align: center; cursor: pointer; background: var(--sunken); }
+.empty { flex: 1; display: grid; place-content: center; text-align: center; gap: 14px; padding: 24px 16px; }
+.empty .logo { width: 48px; height: 48px; border-radius: 14px; margin: 0 auto; }
+.empty .logo svg { width: 26px; height: 26px; }
+.empty h1 { margin: 0; font-size: 26px; font-weight: 650; text-wrap: balance; }
+.empty p { margin: 0; }
+.suggest { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; max-width: 640px; margin: 6px auto 0; }
+.suggest button { border: 1px solid var(--border); background: var(--surface); border-radius: 12px; padding: 9px 13px; font-size: 13.5px; text-align: left; color: var(--muted); max-width: 300px; }
+.suggest button:hover { border-color: var(--accent); color: var(--text); }
+.suggest b { display: block; color: var(--text); font-weight: 600; }
+
+.composer-wrap { padding: 0 16px 14px; }
+.composer-col { max-width: 780px; margin: 0 auto; position: relative; display: grid; gap: 6px; }
+.indexbar { font-size: 13px; padding: 8px 12px; border-radius: 12px; background: var(--sunken); color: var(--muted); display: grid; gap: 6px; }
+.indexbar.ok { background: var(--ok-soft); color: var(--ok); }
+.indexbar.bad { background: var(--bad-soft); color: var(--bad); }
+.composer { background: var(--surface); border: 1px solid var(--border); border-radius: 22px; box-shadow: var(--shadow); padding: 10px 10px 8px 14px; display: grid; gap: 4px; }
+.composer:focus-within { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
+.composer.drag { border-color: var(--accent); background: var(--accent-soft); }
+.c-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.kb-chip { display: inline-flex; align-items: center; gap: 6px; border: 0; background: var(--accent-soft); color: var(--accent); border-radius: 99px; padding: 3px 10px 3px 8px; font-size: 13px; font-weight: 600; max-width: 100%; min-width: 0; }
+.kb-chip.none { background: var(--warn-soft); color: var(--warn); }
+.kb-chip svg { width: 15px; height: 15px; }
+.kb-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.seg { display: inline-flex; background: var(--sunken); border-radius: 99px; padding: 2px; margin-left: auto; }
+.seg label { position: relative; font-size: 12.5px; padding: 2px 10px; border-radius: 99px; cursor: pointer; color: var(--muted); white-space: nowrap; }
+.seg input { position: absolute; opacity: 0; pointer-events: none; }
+.seg label:has(input:checked) { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+.seg label:has(input:disabled) { opacity: .4; cursor: default; }
+.seg label:has(input:focus-visible) { outline: 2px solid var(--accent); }
+.composer textarea { border: 0; outline: 0; background: transparent; resize: none; padding: 6px 2px; min-height: 28px; max-height: 220px; font-size: 15.5px; line-height: 1.5; width: 100%; }
+.c-bottom { display: flex; align-items: center; gap: 4px; }
+.c-hint { font-size: 12px; color: var(--faint); margin-right: auto; padding-left: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.send { width: 36px; height: 36px; border-radius: 50%; border: 0; background: var(--accent); color: var(--accent-text); display: grid; place-items: center; flex: none; }
+.send:disabled { opacity: .35; cursor: default; }
+.send.stop { background: var(--text); color: var(--bg); }
+.fine { text-align: center; font-size: 12px; color: var(--faint); }
+.menu { position: absolute; bottom: calc(100% + 6px); left: 0; z-index: 20; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow); padding: 6px; width: min(380px, 100%); max-height: 320px; overflow-y: auto; }
+.menu .mh { font-size: 12px; color: var(--faint); padding: 4px 8px 6px; }
+.menu button, .menu a { display: flex; align-items: center; gap: 10px; width: 100%; border: 0; background: none; text-align: left; padding: 8px; border-radius: 9px; color: var(--text); text-decoration: none; font-size: 14px; }
+.menu button.on, .menu button:hover, .menu a:hover { background: var(--hover); }
+.menu button span:first-of-type { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.menu .meta { margin-left: auto; font-size: 12px; color: var(--faint); white-space: nowrap; }
+.menu hr { border: 0; border-top: 1px solid var(--border); margin: 4px 0; }
+
+/* knowledge pages */
+.page { flex: 1; overflow-y: auto; padding: 8px 16px 40px; }
+.page-inner { max-width: 960px; margin: 0 auto; display: grid; gap: 20px; }
+.page h1 { margin: 0; font-size: 26px; font-weight: 650; }
+.page h2 { margin: 0; font-size: 16px; }
+.page p { margin: 4px 0 0; }
+.back { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); text-decoration: none; font-size: 14px; justify-self: start; }
+.back:hover { color: var(--text); }
+.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.row input { flex: 1 1 240px; min-width: 0; }
+.field { border: 1px solid var(--border); background: var(--surface); border-radius: 10px; padding: 8px 12px; }
+.field:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
+.btn { border: 1px solid var(--border); background: var(--surface); border-radius: 10px; padding: 8px 14px; font-size: 14px; display: inline-flex; align-items: center; gap: 7px; text-decoration: none; color: var(--text); }
+.btn:hover { border-color: var(--accent); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); font-weight: 600; }
+.btn:disabled { opacity: .5; cursor: default; }
+.btn.danger:hover { border-color: var(--bad); color: var(--bad); }
+.kb-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.kb-card { border: 1px solid var(--border); border-radius: var(--radius); padding: 14px; display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 4px 12px; text-decoration: none; color: var(--text); background: var(--surface); align-content: start; }
+.kb-card:hover { border-color: var(--accent); }
+.kb-card .ic { grid-row: span 3; width: 40px; height: 40px; border-radius: 11px; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; }
+.kb-card b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kb-card .acts { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+.badge { font-size: 11.5px; padding: 1px 8px; border-radius: 99px; background: var(--warn-soft); color: var(--warn); justify-self: start; margin-top: 4px; }
+.cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.card { border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; background: var(--surface); display: grid; gap: 10px; min-width: 0; }
+.drop { border: 2px dashed var(--border); border-radius: 12px; padding: 20px 14px; text-align: center; cursor: pointer; background: var(--sunken); font-size: 14px; }
 .drop.over { border-color: var(--accent); background: var(--accent-soft); }
-.drop b { display: block; margin-bottom: 4px; }
-.row { display: flex; gap: 8px; margin-top: 10px; }
-.row input { flex: 1; }
-.files { list-style: none; margin: 12px 0 0; padding: 0; max-height: 320px; overflow: auto; border-top: 1px solid var(--border); }
-.files li { display: flex; gap: 8px; align-items: baseline; padding: 7px 2px; border-bottom: 1px solid var(--border); font-size: 14px; }
-.files .name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.files .sub { display: block; font-size: 12px; color: var(--muted); }
+.drop b { display: block; }
+.list { list-style: none; margin: 0; padding: 0; max-height: 340px; overflow: auto; border-top: 1px solid var(--border); }
+.list li { display: flex; gap: 8px; align-items: center; padding: 7px 2px; border-bottom: 1px solid var(--border); font-size: 14px; }
+.list .name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.list .sub { display: block; font-size: 12px; color: var(--muted); }
 .chip { font-size: 11px; padding: 1px 8px; border-radius: 99px; white-space: nowrap; background: var(--sunken); color: var(--muted); }
 .chip.indexed { background: var(--ok-soft); color: var(--ok); }
 .chip.new, .chip.changed, .chip.removed { background: var(--warn-soft); color: var(--warn); }
 .chip.error { background: var(--bad-soft); color: var(--bad); }
-.linkrow { font-size: 14px; padding: 7px 2px; display: flex; gap: 8px; align-items: baseline; border-top: 1px solid var(--border); }
-.linkrow .name { flex: 1; min-width: 0; }
-.linkrow .sub { display: block; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
-.build { display: flex; gap: 10px; align-items: center; margin-top: 12px; flex-wrap: wrap; }
-.msg { font-size: 13px; color: var(--muted); margin-top: 8px; overflow-wrap: anywhere; }
-.msg.bad { color: var(--bad); }
-details { margin-top: 4px; }
-summary { cursor: pointer; color: var(--muted); font-size: 13px; }
-.settings { display: grid; grid-template-columns: auto 1fr; gap: 8px 12px; align-items: center; margin-top: 10px; font-size: 13px; }
+.msgline { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+.msgline:empty { display: none; }
+.msgline.bad { color: var(--bad); }
+.settings { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 12px; align-items: center; font-size: 13.5px; margin-top: 10px; }
+details > summary { cursor: pointer; }
 
-.chat { display: flex; flex-direction: column; min-height: 520px; }
-.thread { flex: 1; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column; gap: 14px; margin: 12px 0; max-height: 62vh; }
-.q { align-self: flex-end; background: var(--accent-soft); padding: 8px 12px; border-radius: 12px 12px 2px 12px; max-width: 85%; white-space: pre-wrap; }
-.a { padding: 2px 2px; max-width: 100%; }
-.a .body { line-height: 1.6; }
-.a .body ul { margin: 6px 0; padding-left: 20px; }
-.a .body p { margin: 0 0 8px; }
-.cite { border: 0; padding: 0 5px; margin: 0 1px; font-size: 11px; font-weight: 700; border-radius: 5px; background: var(--accent-soft); color: var(--accent); vertical-align: 1px; }
-.sources { margin-top: 10px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
-.src { font-size: 13px; background: var(--sunken); border-radius: 8px; padding: 8px 10px; border: 1px solid transparent; overflow-wrap: anywhere; cursor: pointer; }
-.src.hl { border-color: var(--accent); }
-.src b { font-weight: 600; }
-.src .snip { color: var(--muted); white-space: pre-wrap; max-height: 4.5em; overflow: hidden; margin-top: 2px; }
-.src.open .snip { max-height: none; }
-.thinking { color: var(--muted); font-size: 13px; }
-.modes { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
-.modes label { position: relative; font-size: 13px; padding: 3px 11px; border: 1px solid var(--border); border-radius: 99px; cursor: pointer; }
-.modes input { position: absolute; opacity: 0; pointer-events: none; }
-.modes label:has(input:checked) { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
-.modes label:has(input:disabled) { opacity: .45; cursor: default; }
-.modes label:has(input:focus-visible) { outline: 2px solid var(--accent); }
-.route { font-size: 12px; color: var(--muted); margin-bottom: 4px; overflow-wrap: anywhere; }
-.sqlbox { margin-top: 10px; }
-pre.sql { background: var(--sunken); border-radius: 8px; padding: 10px 12px; font: 12.5px/1.5 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; margin: 8px 0; }
-.result { overflow: auto; max-height: 320px; border: 1px solid var(--border); border-radius: 8px; }
-.result table { border-collapse: collapse; font-size: 13px; width: 100%; }
-.result th, .result td { padding: 5px 10px; border-bottom: 1px solid var(--border); text-align: left; white-space: nowrap; }
-.result th { position: sticky; top: 0; background: var(--surface); font-weight: 600; }
-.result td.num { text-align: right; font-variant-numeric: tabular-nums; }
-.ask { display: flex; gap: 8px; align-items: flex-end; }
-.ask textarea { flex: 1; resize: vertical; min-height: 46px; max-height: 200px; }
-.empty { text-align: center; padding: 40px 10px; color: var(--muted); }
-.welcome { max-width: 720px; }
-.welcome ol { padding-left: 20px; }
-.welcome li { margin-bottom: 8px; }
-code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px; background: var(--sunken); padding: 1px 5px; border-radius: 4px; }
-
-@media (max-width: 900px) {
-  .layout { grid-template-columns: 1fr; }
-  nav { border-right: 0; border-bottom: 1px solid var(--border); }
-  .cols { grid-template-columns: 1fr; }
-  main, header { padding-left: 16px; padding-right: 16px; }
-  .banner { margin-left: 16px; margin-right: 16px; }
+@media (max-width: 860px) {
+  .app, .app.collapsed { grid-template-columns: minmax(0, 1fr); }
+  .sidebar { position: fixed; inset: 0 auto 0 0; width: min(300px, 86vw); z-index: 40; transform: translateX(-100%); transition: transform .2s ease; }
+  .app.open .sidebar { transform: none; }
+  .app.open .scrim { display: block; position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 30; }
+  .cols { grid-template-columns: minmax(0, 1fr); }
+  .c-hint { display: none; }
+  .msg-user { max-width: 92%; }
+  .seg { margin-left: 0; }
 }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
 </style>
 </head>
 <body>
-<header>
-  <div class="brand">
-    <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="7" fill="var(--accent)"/><path d="M8 9h12M8 14h12M8 19h7" stroke="var(--accent-text)" stroke-width="2.2" stroke-linecap="round"/><circle cx="20" cy="19" r="2.6" fill="none" stroke="var(--accent-text)" stroke-width="2"/></svg>
-    <div><b>Local RAG</b><div class="small muted">Ask your own files. Everything stays on this computer.</div></div>
+<div class="app" id="app">
+  <aside class="sidebar" id="sidebar" aria-label="Chats and knowledge">
+    <div class="side-top">
+      <a class="brand" href="#/" data-new-chat><span class="logo" data-logo></span>Local RAG</a>
+      <button class="icon-btn" id="collapseBtn" title="Hide sidebar" aria-label="Hide sidebar" data-icon="sidebar"></button>
+    </div>
+    <nav class="side-nav">
+      <a class="side-link" href="#/" data-new-chat><span data-icon="plus"></span>New chat</a>
+      <a class="side-link" href="#/knowledge" id="kbLink"><span data-icon="db"></span>Knowledge</a>
+    </nav>
+    <div class="chats" id="chatList" aria-label="Chats"></div>
+    <div class="side-foot">
+      <span class="pill" id="serverPill"><span class="dot"></span><span>Checking…</span></span>
+      <button class="icon-btn" id="themeBtn" title="Theme" aria-label="Change theme"></button>
+    </div>
+  </aside>
+  <div class="scrim" id="scrim"></div>
+  <div class="main">
+    <header class="topbar">
+      <button class="icon-btn" id="openSide" title="Show sidebar" aria-label="Show sidebar" data-icon="menu"></button>
+      <label class="model-pick" title="Chat model"><span class="sr">Chat model</span><select id="modelSelect"></select><span data-icon="down"></span></label>
+    </header>
+    <div class="banners" id="banners"></div>
+    <div class="view" id="view"></div>
   </div>
-  <span class="pill" id="serverPill"><span class="dot"></span><span>Checking…</span></span>
-  <label>Chat model <select id="modelSelect"></select></label>
-</header>
-<div id="banners"></div>
-<div class="layout">
-  <nav>
-    <h2>Collections</h2>
-    <div id="collList"></div>
-    <form class="newcoll" id="newForm"><input type="text" id="newName" placeholder="New collection name" aria-label="New collection name"><button class="primary" type="submit">Add</button></form>
-    <div class="msg" id="newMsg"></div>
-  </nav>
-  <main id="main"></main>
 </div>
 <input type="file" id="filePicker" multiple hidden>
 
 <script>
 const TOKEN = "__TOKEN__";
-const S = { status: null, collections: [], current: null, detail: null, chats: {}, polling: null, mode: "auto" };
-try { S.mode = localStorage.getItem("localrag.mode") || "auto"; } catch (e) {}
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const enc = encodeURIComponent;
-const fmtSize = (n) => n > 1e9 ? (n / 1e9).toFixed(1) + " GB" : n > 1e6 ? (n / 1e6).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1e3)) + " KB";
+const store = { get(k, d) { try { return localStorage.getItem(k) ?? d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
+const S = { status: null, collections: [], chats: [], chat: null, detail: null, streaming: null, polling: null, indexPoll: null,
+            mode: store.get("localrag.mode", "auto"), model: store.get("localrag.model", ""), menu: null, renaming: null };
 
+// ---------- icons ----------
+const P = {
+  plus: '<path d="M12 5v14M5 12h14"/>', db: '<ellipse cx="12" cy="5.5" rx="7" ry="2.5"/><path d="M5 5.5v13c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5v-13"/><path d="M5 12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5"/>',
+  menu: '<path d="M4 7h16M4 12h16M4 17h16"/>', sidebar: '<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M9.5 4.5v15"/>',
+  clip: '<path d="M20 11.5l-7.8 7.8a5 5 0 01-7.1-7.1l8.5-8.5a3.3 3.3 0 014.7 4.7l-8.5 8.5a1.7 1.7 0 01-2.4-2.4l7.8-7.8"/>',
+  up: '<path d="M12 19V5M6 11l6-6 6 6"/>', stop: '<rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor" stroke="none"/>',
+  copy: '<rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5V6a1.5 1.5 0 00-1.5-1.5H6A1.5 1.5 0 004.5 6v8A1.5 1.5 0 006 15.5h2.5"/>',
+  again: '<path d="M20 11a8 8 0 10-2.3 5.7M20 4.5V11h-6.5"/>', pencil: '<path d="M14.5 5.5l4 4M4.5 19.5l1-4.5 10-10a2 2 0 012.9 2.9l-10 10z"/>',
+  trash: '<path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 12.5h9l1-12.5"/>', down: '<path d="M6 9l6 6 6-6"/>', back: '<path d="M15 6l-6 6 6 6"/>',
+  check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>', sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4L6 18M18 6l1.4-1.4"/>',
+  moon: '<path d="M20 14.5A8 8 0 019.5 4a8 8 0 1010.5 10.5z"/>', auto: '<rect x="3.5" y="4.5" width="17" height="12" rx="2"/><path d="M8.5 20h7M12 16.5V20"/>',
+  chat: '<path d="M5 18.5l-1.5 2V6.5A2 2 0 015.5 4.5h13a2 2 0 012 2v9a2 2 0 01-2 2H7z"/>',
+  logo: '<path d="M7 8h10M7 12h10M7 16h5"/><circle cx="17" cy="16.5" r="2.2"/>',
+};
+const icon = (n) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${P[n] || ""}</svg>`;
+const logo = () => `<svg viewBox="0 0 24 24" aria-hidden="true">${P.logo}</svg>`;
+document.querySelectorAll("[data-icon]").forEach((el) => el.insertAdjacentHTML("afterbegin", icon(el.dataset.icon)));
+document.querySelectorAll("[data-logo]").forEach((el) => (el.innerHTML = logo()));
+
+// ---------- theme ----------
+function applyTheme() {
+  const t = store.get("localrag.theme", "system");
+  if (t === "system") document.documentElement.removeAttribute("data-theme"); else document.documentElement.setAttribute("data-theme", t);
+  $("themeBtn").innerHTML = icon({ system: "auto", light: "sun", dark: "moon" }[t] || "auto");
+  $("themeBtn").title = `Theme: ${t} (click to change)`;
+}
+$("themeBtn").onclick = () => { const order = ["system", "light", "dark"]; store.set("localrag.theme", order[(order.indexOf(store.get("localrag.theme", "system")) + 1) % 3]); applyTheme(); };
+applyTheme();
+
+// ---------- sidebar ----------
+const narrow = () => matchMedia("(max-width: 860px)").matches;
+function syncSideButtons() { $("openSide").style.display = narrow() || $("app").classList.contains("collapsed") ? "" : "none"; }
+$("openSide").onclick = () => { if (narrow()) $("app").classList.add("open"); else { $("app").classList.remove("collapsed"); store.set("localrag.side", "open"); syncSideButtons(); } };
+$("collapseBtn").onclick = () => { if (narrow()) $("app").classList.remove("open"); else { $("app").classList.add("collapsed"); store.set("localrag.side", "closed"); syncSideButtons(); } };
+$("scrim").onclick = () => $("app").classList.remove("open");
+if (store.get("localrag.side", "open") === "closed") $("app").classList.add("collapsed");
+addEventListener("resize", syncSideButtons);
+syncSideButtons();
+
+// ---------- server ----------
 async function api(path, body, raw) {
   const opts = { headers: { "X-Token": TOKEN } };
   if (body !== undefined) {
@@ -169,272 +325,261 @@ async function api(path, body, raw) {
     if (raw) opts.body = body; else { opts.body = JSON.stringify(body); opts.headers["Content-Type"] = "application/json"; }
   }
   const r = await fetch(path, opts);
-  if (path.endsWith("/ask") && r.ok) return r;
   const data = await r.json().catch(() => ({ error: r.statusText }));
   if (!r.ok) throw new Error(data.error || r.statusText);
   return data;
 }
 
-// ---------- status, models, banners ----------
 async function refreshStatus() {
   try { S.status = await api("/api/status"); } catch (e) { S.status = { server: false, error: e.message, chat_models: [], installed: [], pulls: {} }; }
-  const st = S.status, pill = $("serverPill");
-  pill.innerHTML = st.server ? '<span class="dot ok"></span><span>Ollama is running</span>' : '<span class="dot bad"></span><span>Ollama is not running</span>';
-  const sel = $("modelSelect"), saved = S.detail?.settings?.chat_model || "";
-  const opts = st.chat_models.length ? st.chat_models : ["(no chat model yet)"];
-  const pick = [saved, sel.value, st.recommended].find((m) => m && st.chat_models.includes(m));
-  const want = pick || opts[0];
-  sel.innerHTML = opts.map((m) => `<option ${m === want ? "selected" : ""}>${esc(m)}</option>`).join("");
-  sel.disabled = !st.chat_models.length;
+  const st = S.status;
+  $("serverPill").innerHTML = st.server ? '<span class="dot ok"></span><span>Ollama is running</span>' : '<span class="dot bad"></span><span>Ollama is not running</span>';
+  const models = st.chat_models.length ? st.chat_models : ["No chat model yet"];
+  const want = [S.model, st.recommended].find((m) => m && st.chat_models.includes(m)) || models[0];
+  S.model = st.chat_models.length ? want : "";
+  $("modelSelect").innerHTML = models.map((m) => `<option ${m === want ? "selected" : ""}>${esc(m)}</option>`).join("");
+  $("modelSelect").disabled = !st.chat_models.length;
+  sizeModelPick();
   renderBanners();
-  const pulling = Object.values(st.pulls || {}).some((p) => p.state === "running");
-  if (pulling) setTimeout(refreshStatus, 1500);
+  if (Object.values(st.pulls || {}).some((p) => p.state === "running")) setTimeout(refreshStatus, 1500);
+}
+$("modelSelect").onchange = (e) => { S.model = e.target.value; store.set("localrag.model", S.model); sizeModelPick(); };
+function sizeModelPick() {  // a select is as wide as its longest option; fit it to the chosen one instead
+  const sel = $("modelSelect"), probe = document.createElement("span");
+  probe.style.cssText = "position:absolute;visibility:hidden;white-space:nowrap;font-size:16px;font-weight:650";
+  probe.textContent = sel.value;
+  document.body.appendChild(probe);
+  sel.style.width = probe.offsetWidth + 40 + "px";
+  probe.remove();
 }
 
-function hasModel(name) {
-  return S.status.installed.some((m) => m === name || m === name + ":latest");
-}
-
+const hasModel = (name) => S.status.installed.some((m) => m === name || m === name + ":latest");
 function pullBanner(model, size, why) {
   const p = S.status.pulls?.[model];
   if (p?.state === "running") {
     const pct = p.total ? Math.round((100 * p.completed) / p.total) : 0;
-    return `<div class="banner"><div class="grow"><b>Downloading ${esc(model)}…</b> <span class="small muted">${esc(p.status)} ${p.total ? `${fmtSize(p.completed)} of ${fmtSize(p.total)}` : ""}</span><progress max="100" value="${pct}"></progress></div></div>`;
+    return `<div class="banner"><div class="grow"><b>Downloading ${esc(model)}…</b> <span class="muted small">${esc(p.status)}</span><progress max="100" value="${pct}"></progress></div></div>`;
   }
-  const err = p?.state === "error" ? `<div class="small" style="color:var(--bad)">${esc(p.status)}</div>` : "";
-  return `<div class="banner"><div class="grow">${why}${err}</div><button class="primary" onclick="pull('${esc(model)}')">Download ${esc(model)} (${esc(size)})</button></div>`;
+  const err = p?.state === "error" ? `<div class="small err">${esc(p.status)}</div>` : "";
+  return `<div class="banner"><div class="grow">${why}${err}</div><button class="btn primary" data-pull="${esc(model)}">Download ${esc(model)} (${esc(size)})</button></div>`;
 }
-
 function renderBanners() {
   const st = S.status, out = [];
-  if (!st.server) {
-    out.push(`<div class="banner bad"><div class="grow"><b>The model server (Ollama) is not running.</b> Open the Ollama app, then check again. No Ollama yet? Install it from <b>ollama.com/download</b> (free), open it once, and come back.<div class="small muted">${esc(st.error || "")}</div></div><button onclick="refreshStatus()">Check again</button></div>`);
-  } else {
-    if (!hasModel(st.embed_model)) out.push(pullBanner(st.embed_model, "about 620 MB", `<b>One-time step: download the search model.</b> It turns your text into vectors so questions find the right passages. It runs on this computer.`));
-    if (!st.chat_models.length) out.push(pullBanner(st.recommended, st.recommended_size, `<b>Download a chat model</b> to write the answers. ${esc(st.recommended)} suits this computer (${st.ram_gb} GB memory).`));
+  if (!st.server) out.push(`<div class="banner bad"><div class="grow"><b>Ollama is not running.</b> Open the Ollama app, then check again. No Ollama yet? It is free from <b>ollama.com/download</b>.</div><button class="btn" data-recheck>Check again</button></div>`);
+  else {
+    if (!hasModel(st.embed_model)) out.push(pullBanner(st.embed_model, "about 620 MB", "<b>One-time step: download the search model.</b> It lets questions find the right passages, on this computer."));
+    if (!st.chat_models.length) out.push(pullBanner(st.recommended, st.recommended_size, `<b>Download a chat model</b> to write the answers. ${esc(st.recommended)} suits this computer (${st.ram_gb} GB of memory).`));
   }
   $("banners").innerHTML = out.join("");
 }
+$("banners").onclick = async (e) => {
+  const pull = e.target.closest("[data-pull]");
+  if (pull) { try { await api("/api/pull", { model: pull.dataset.pull }); } catch (err) { alert(err.message); } setTimeout(refreshStatus, 400); }
+  if (e.target.closest("[data-recheck]")) refreshStatus();
+};
 
-async function pull(model) {
-  try { await api("/api/pull", { model }); } catch (e) { alert(e.message); }
-  setTimeout(refreshStatus, 400);
+async function refreshCollections() { S.collections = await api("/api/collections"); }
+const collectionInfo = (name) => S.collections.find((c) => c.name === name);
+
+// ---------- chat list ----------
+async function refreshChats() {
+  S.chats = await api("/api/chats");
+  renderChatList();
 }
-
-$("modelSelect").addEventListener("change", async (e) => {
-  if (S.current) await api(`/api/c/${enc(S.current)}/settings`, { chat_model: e.target.value }).catch(() => {});
-});
-
-// ---------- collections ----------
-async function refreshCollections() {
-  S.collections = await api("/api/collections");
-  $("collList").innerHTML = S.collections.length ? S.collections.map((c) =>
-    `<button class="coll ${c.name === S.current ? "active" : ""}" onclick="openCollection(this.dataset.name)" data-name="${esc(c.name)}"><span>${esc(c.name)}</span><span class="count">${c.chunks ? c.chunks.toLocaleString() + " passages" : "empty"}</span></button>`).join("")
-    : '<div class="small muted" style="padding:0 8px">None yet. Name one below.</div>';
+function groupOf(iso) {
+  const d = new Date(iso).getTime(), now = new Date(), day = 864e5;
+  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  if (d >= start) return "Today";
+  if (d >= start - day) return "Yesterday";
+  if (d >= start - 7 * day) return "Previous 7 days";
+  if (d >= start - 30 * day) return "Previous 30 days";
+  return "Older";
 }
-
-$("newForm").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const name = $("newName").value.trim();
-  if (!name) return;
-  try {
-    await api("/api/collections", { name });
-    $("newName").value = ""; $("newMsg").textContent = "";
-    await refreshCollections(); openCollection(name);
-  } catch (err) { $("newMsg").textContent = err.message; $("newMsg").className = "msg bad"; }
-});
-
-async function openCollection(name) {
-  S.current = name;
-  try { localStorage.setItem("localrag.current", name); } catch (e) {}
-  await loadDetail();
-  refreshCollections();
-  refreshStatus();
+function renderChatList() {
+  const current = S.chat?.id;
+  if (!S.chats.length) { $("chatList").innerHTML = '<div class="side-empty">Your chats will appear here.</div>'; return; }
+  let html = "", last = "";
+  for (const c of S.chats) {
+    const g = groupOf(c.updated);
+    if (g !== last) { html += `<div class="group-label">${g}</div>`; last = g; }
+    const title = c.title || "New chat";
+    html += S.renaming === c.id
+      ? `<div class="chat-item on"><input id="renameInput" value="${esc(title)}" aria-label="Chat name" data-id="${esc(c.id)}"></div>`
+      : `<div class="chat-item ${c.id === current ? "on" : ""}"><a href="#/chat/${enc(c.id)}" title="${esc(title)}">${esc(title)}</a><span class="acts"><button class="icon-btn" data-rename="${esc(c.id)}" title="Rename" aria-label="Rename chat">${icon("pencil")}</button><button class="icon-btn" data-del="${esc(c.id)}" title="Delete" aria-label="Delete chat">${icon("trash")}</button></span></div>`;
+  }
+  $("chatList").innerHTML = html;
+  const input = $("renameInput");
+  if (input) {
+    input.focus(); input.select();
+    const finish = async (save) => {
+      if (S.renaming !== input.dataset.id) return;
+      S.renaming = null;
+      if (save && input.value.trim()) {
+        await api(`/api/chats/${enc(input.dataset.id)}/rename`, { title: input.value.trim() }).catch((e) => alert(e.message));
+        if (S.chat?.id === input.dataset.id) S.chat.title = input.value.trim();
+      }
+      refreshChats();
+    };
+    input.onkeydown = (e) => { if (e.key === "Enter") finish(true); if (e.key === "Escape") finish(false); };
+    input.onblur = () => finish(true);
+  }
 }
+$("chatList").onclick = async (e) => {
+  const ren = e.target.closest("[data-rename]"), del = e.target.closest("[data-del]");
+  if (ren) { S.renaming = ren.dataset.rename; renderChatList(); return; }
+  if (del) {
+    const c = S.chats.find((x) => x.id === del.dataset.del);
+    if (!confirm(`Delete the chat "${c?.title || "New chat"}"? This cannot be undone.`)) return;
+    await api(`/api/chats/${enc(del.dataset.del)}/delete`, {}).catch((err) => alert(err.message));
+    if (S.chat?.id === del.dataset.del) { S.chat = null; if (location.hash === "#/") route(); else location.hash = "#/"; }
+    refreshChats();
+    return;
+  }
+  if (e.target.closest("a") && narrow()) $("app").classList.remove("open");
+};
+document.querySelectorAll("[data-new-chat]").forEach((a) => a.addEventListener("click", () => {
+  if (S.streaming) return;
+  S.chat = null;
+  if (location.hash === "#/" || location.hash === "") route();
+}));
 
-async function loadDetail() {
-  if (!S.current) return renderWelcome();
-  try { S.detail = await api(`/api/c/${enc(S.current)}`); }
-  catch (e) { S.current = null; return renderWelcome(); }
-  renderCollection();
-  const running = S.detail.job?.state === "running";
+// ---------- routing ----------
+function parseHash() {
+  const parts = location.hash.replace(/^#\/?/, "").split("/");
+  return { page: parts[0] || "chat", arg: decodeURIComponent(parts.slice(1).join("/")) };
+}
+async function route() {
+  const r = parseHash();
   clearTimeout(S.polling);
-  if (running) S.polling = setTimeout(async () => { await loadDetail(); if (S.detail?.job?.state !== "running") refreshCollections(); }, 1000);
-}
-
-function renderWelcome() {
-  $("main").dataset.name = "";
-  $("main").innerHTML = `<div class="welcome card">
-    <h1 style="margin-top:0">Ask questions about your own files</h1>
-    <p>Local RAG reads your PDFs, documents, spreadsheets and databases, and answers questions about them with a model that runs on <b>this computer</b>. Nothing is uploaded anywhere.</p>
-    <ol>
-      <li><b>Make a collection</b> on the left: one per project, for example "Lobster papers".</li>
-      <li><b>Add data</b>: drop files in, or link a folder or database where it already is.</li>
-      <li><b>Update the index</b>: your files are split into short passages and each is turned into a vector, once.</li>
-      <li><b>Ask</b>: the closest passages are found and the model answers from them, citing each one.</li>
-    </ol>
-    <p class="small muted">"RAG" is retrieval-augmented generation: the model looks up your passages before it answers, instead of answering from memory. Nothing is trained; adding a file only adds it to the search index.</p></div>`;
-}
-
-function renderCollection() {
-  // The data side redraws every second during an update; the chat side is drawn once, so typing is never lost.
-  const d = S.detail, main = $("main");
-  if (main.dataset.name === d.name && $("dataCol")) return renderData();
-  const chat = S.chats[d.name] || (S.chats[d.name] = []);
-  main.dataset.name = d.name;
-  main.innerHTML = `
-    <div class="title" id="titleRow"></div>
-    <div class="cols">
-      <section id="dataCol"></section>
-      <section class="card chat">
-        <h3><span class="step">3</span>Ask</h3>
-        <div class="small muted">Each question is answered on its own, so name the thing you mean rather than "it".</div>
-        <div class="modes" role="radiogroup" aria-label="Answer from"><span class="small muted">Answer from</span>
-          ${[["auto", "Auto"], ["documents", "Documents"], ["tables", "Tables (SQL)"]].map(([v, l]) => `<label><input type="radio" name="mode" value="${v}" ${S.mode === v ? "checked" : ""}>${l}</label>`).join("")}</div>
-        <div class="small muted" id="modeHint" style="margin-top:4px"></div>
-        <div class="thread" id="thread">${chat.length ? chat.map(renderTurn).join("") : '<div class="empty">Ask anything about the files in this collection.</div>'}</div>
-        <form class="ask" id="askForm"><textarea id="question" rows="2" placeholder="e.g. What did the 2011 paper predict for lobster landings?" aria-label="Question"></textarea><button class="primary" type="submit" id="askBtn">Ask</button></form>
-      </section>
-    </div>`;
-  document.querySelectorAll("input[name=mode]").forEach((r) => { r.onchange = () => { S.mode = r.value; try { localStorage.setItem("localrag.mode", r.value); } catch (e) {} modeHint(); }; });
-  $("askForm").onsubmit = (e) => { e.preventDefault(); ask(); };
-  $("question").onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ask(); } };
-  const th = $("thread"); th.scrollTop = th.scrollHeight;
-  renderData();
-}
-
-function renderData() {
-  const d = S.detail, job = d.job || {}, running = job.state === "running", s = d.settings;
-  const keep = { link: $("linkPath")?.value || "", focus: document.activeElement?.id, scroll: document.querySelector(".files")?.scrollTop || 0, open: $("settingsBox")?.open, tablesOpen: $("tablesBox")?.open };
-  const tablesHTML = d.tables ? `<details id="tablesBox" ${keep.tablesOpen ? "open" : ""} style="margin-top:12px"><summary>${d.tables} table${d.tables === 1 ? "" : "s"} can be queried with SQL</summary><ul class="files">${d.table_list.map((t) => `<li><span class="name"><code>${esc(t.name)}</code><span class="sub">${t.rows.toLocaleString()} rows · ${t.columns} columns · ${esc(t.file)}</span></span></li>`).join("")}</ul></details>` : "";
-  const linksHTML = s.sources.map((p) => {
-    const n = d.files.filter((f) => !f.added && (f.key === p || f.key.startsWith(p + "/") || f.key.startsWith(p + "\\"))).length;
-    const missing = d.missing.includes(p) ? ' <span class="chip error">not found</span>' : "";
-    const base = p.split(/[\\/]/).filter(Boolean).pop() || p;
-    return `<div class="linkrow"><span class="name"><b>${esc(base)}</b><span class="sub">${esc(p)} · ${n} file${n === 1 ? "" : "s"}</span></span>${missing}<button class="link" title="Stop indexing this path (the files are not touched)" onclick="unlink(this.dataset.p)" data-p="${esc(p)}">unlink</button></div>`;
-  }).join("");
-  let jobHTML = "";
-  if (running) {
-    const pct = job.total ? Math.round((100 * job.done) / job.total) : 0;
-    jobHTML = `<progress max="100" value="${pct}"></progress><div class="msg">${esc(job.message)}</div>`;
-  } else if (job.state === "error") {
-    jobHTML = `<div class="msg bad">${esc(job.message)}</div>`;
-  } else if (job.report) {
-    const r = job.report;
-    jobHTML = `<div class="msg">${job.state === "stopped" ? "Stopped. " : "Done. "}${r.added} added, ${r.updated} updated, ${r.removed} removed, ${r.unchanged} unchanged; ${r.chunks.toLocaleString()} new passages.${r.errors.length ? " Some files had problems (red in the list)." : ""}</div>`;
+  $("app").classList.remove("open");
+  $("kbLink").classList.toggle("on", r.page === "knowledge");
+  if (r.page === "knowledge") { renderChatList(); return r.arg ? showCollection(r.arg) : showKnowledge(); }
+  $("view").dataset.collection = "";
+  if (r.page === "chat" && r.arg) {
+    if (S.chat?.id !== r.arg) {
+      try { S.chat = await api(`/api/chats/${enc(r.arg)}`); }
+      catch (e) { location.hash = "#/"; return; }
+    }
+  } else if (!S.chat || S.chat.id) {
+    S.chat = { id: null, title: "", collection: defaultCollection(), messages: [] };
   }
-  $("titleRow").innerHTML = `<h1>${esc(d.name)}</h1><span class="muted">${d.chunks.toLocaleString()} passages from ${d.files.filter((f) => f.state !== "removed").length} files</span>
-      <button class="link" style="margin-left:auto" onclick="deleteCollection()">Delete collection</button>`;
-  $("dataCol").innerHTML = `
-        <div class="card">
-          <h3><span class="step">1</span>Add data</h3>
-          <div class="drop" id="drop" tabindex="0" role="button"><b>Drop files here, or click to choose</b><span class="small muted">PDF, Word, PowerPoint, text, Markdown, HTML, CSV, Excel, Parquet, SQLite, DuckDB. Files are copied into this collection.</span></div>
-          <div class="msg" id="uploadMsg"></div>
-          <form class="row" id="linkForm"><input type="text" id="linkPath" placeholder="Or link a folder or database: /Users/you/Documents/papers" aria-label="Folder or database path"><button type="submit">Link</button></form>
-          <div class="small muted" style="margin-top:4px">Linked paths are read where they are, nothing is copied, and changes are picked up at the next update.</div>
-          ${linksHTML ? `<div style="margin-top:12px"><div class="small muted" style="margin-bottom:4px">Linked</div>${linksHTML}</div>` : ""}
-          ${d.files.length ? `<ul class="files">${d.files.map(fileRow).join("")}</ul>` : ""}
-          ${tablesHTML}
-        </div>
-        <div class="card">
-          <h3><span class="step">2</span>Update the index</h3>
-          <div class="small muted">${d.pending ? `<b style="color:var(--warn)">${d.pending} file${d.pending === 1 ? "" : "s"} waiting.</b> ` : "Everything is indexed. "}Only new or changed files are processed.</div>
-          <div class="build"><button class="primary" id="updateBtn" ${running || !S.status?.server ? "disabled" : ""}>${running ? "Updating…" : "Update index"}</button>${running ? '<button onclick="stopUpdate()">Stop</button>' : ""}</div>
-          ${jobHTML}
-          <details id="settingsBox" ${keep.open ? "open" : ""}><summary>Settings</summary><div class="settings">
-            <label for="topk">Passages per answer</label><input type="text" id="topk" value="${s.top_k}" style="width:70px">
-            <label for="maxrows">Max table rows to index</label><input type="text" id="maxrows" value="${s.max_rows}" style="width:100px">
-            <span>Search model</span><code>${esc(s.embed_model)}</code>
-            <span>Stored in</span><code style="overflow-wrap:anywhere">collections/${esc(d.name)}</code>
-          </div></details>
-        </div>`;
-  $("linkPath").value = keep.link;
-  if (keep.focus && $(keep.focus) && $("dataCol").contains($(keep.focus))) $(keep.focus).focus();
-  const list = document.querySelector(".files");
-  if (list) list.scrollTop = keep.scroll;
-  const tablesRadio = document.querySelector("input[name=mode][value=tables]");
-  if (tablesRadio) {
-    tablesRadio.disabled = !d.tables;
-    if (!d.tables && tablesRadio.checked) document.querySelector("input[name=mode][value=auto]").click();
-  }
-  modeHint();
-  wireData();
+  renderChatList();
+  showChat();
+}
+addEventListener("hashchange", route);
+function defaultCollection() {
+  const saved = store.get("localrag.collection", "");
+  return collectionInfo(saved) ? saved : S.collections[0]?.name || "";
 }
 
-function fileRow(f) {
-  const label = { indexed: "indexed", new: "not indexed yet", changed: "changed", removed: "removed", error: "problem" }[f.state];
-  const sub = [f.kind, f.size ? fmtSize(f.size) : "", f.chunks ? f.chunks.toLocaleString() + " passages" : "", f.added ? "" : "linked"].filter(Boolean).join(" · ");
-  const note = f.error || f.notes ? `<span class="sub" style="color:${f.error ? "var(--bad)" : "var(--warn)"}">${esc(f.error || f.notes)}</span>` : "";
-  const rm = f.added && f.state !== "removed" ? `<button class="link" title="Remove this file" onclick="removeFile(this.dataset.k)" data-k="${esc(f.key)}">✕</button>` : "";
-  return `<li><span class="name">${esc(f.name)}<span class="sub">${esc(sub)}</span>${note}</span><span class="chip ${f.state}">${label}</span>${rm}</li>`;
-}
-
-function wireData() {
-  const drop = $("drop"), picker = $("filePicker");
-  drop.onclick = () => picker.click();
-  drop.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") picker.click(); };
-  drop.ondragover = (e) => { e.preventDefault(); drop.classList.add("over"); };
-  drop.ondragleave = () => drop.classList.remove("over");
-  drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove("over"); upload([...e.dataTransfer.files]); };
-  picker.onchange = () => { upload([...picker.files]); picker.value = ""; };
-  $("linkForm").onsubmit = async (e) => {
-    e.preventDefault();
-    const path = $("linkPath").value.trim();
-    if (!path) return;
-    try { await api(`/api/c/${enc(S.current)}/link`, { path }); await loadDetail(); }
-    catch (err) { $("uploadMsg").textContent = err.message; $("uploadMsg").className = "msg bad"; }
-  };
-  $("updateBtn").onclick = async () => { await api(`/api/c/${enc(S.current)}/update`, {}); setTimeout(loadDetail, 300); };
-  const saveSetting = (id, key) => { $(id).onchange = (e) => api(`/api/c/${enc(S.current)}/settings`, { [key]: parseInt(e.target.value, 10) || 1 }).then(loadDetail).catch((err) => alert(err.message)); };
-  saveSetting("topk", "top_k"); saveSetting("maxrows", "max_rows");
-}
-
-async function upload(files) {
-  const msg = $("uploadMsg"), errors = [];
-  for (const [i, f] of files.entries()) {
-    msg.className = "msg"; msg.textContent = `Adding ${i + 1} of ${files.length}: ${f.name}…`;
-    try { await api(`/api/c/${enc(S.current)}/upload?filename=${enc(f.name)}`, f, true); }
-    catch (e) { errors.push(e.message); }
-  }
-  await loadDetail();
-  if (errors.length) { $("uploadMsg").className = "msg bad"; $("uploadMsg").textContent = errors.join(" "); }
-}
-
-async function unlink(path) { await api(`/api/c/${enc(S.current)}/unlink`, { path }).catch((e) => alert(e.message)); loadDetail(); }
-async function removeFile(key) { await api(`/api/c/${enc(S.current)}/remove`, { key }).catch((e) => alert(e.message)); loadDetail(); }
-async function stopUpdate() { await api(`/api/c/${enc(S.current)}/stop`, {}); }
-async function deleteCollection() {
-  if (!confirm(`Delete the collection "${S.current}"?\n\nThis removes its index and the files you dropped into it. Linked folders and databases are not touched.`)) return;
-  await api(`/api/c/${enc(S.current)}/delete`, {}).catch((e) => alert(e.message));
-  S.current = null; S.detail = null;
-  try { localStorage.removeItem("localrag.current"); } catch (e) {}
-  await refreshCollections(); renderWelcome();
-}
-
-// ---------- asking ----------
+// ---------- markdown ----------
 function inline(s) {
-  return s.replace(/\*\*(.+?)\*\*/g, "<b>$1</b>")
-    .replace(/\[(\d+(?:\s*,\s*\d+)*)\]/g, (m, ns) => ns.split(/\s*,\s*/).map((n) => `<button class="cite" data-n="${n}" onclick="showSource(this)">${n}</button>`).join(""));
+  return s
+    .replace(/`([^`]+)`/g, "<code>$1</code>")
+    .replace(/\*\*(.+?)\*\*/g, "<b>$1</b>")
+    .replace(/(^|[^*\w])\*([^*\s][^*]*?)\*(?![*\w])/g, "$1<i>$2</i>")
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>')
+    .replace(/\[(\d+(?:\s*,\s*\d+)*)\]/g, (m, ns) => ns.split(/\s*,\s*/).map((n) => `<button class="cite" data-cite="${n}" title="Show source ${n}">${n}</button>`).join(""));
 }
-
-function renderAnswer(text) {
-  let out = "", inList = false;
-  for (const line of esc(text.trim()).split("\n")) {
-    const item = line.match(/^\s*(?:[-*•]|\d+[.)])\s+(.*)/);
-    if (item) { if (!inList) { out += "<ul>"; inList = true; } out += `<li>${inline(item[1])}</li>`; continue; }
-    if (inList) { out += "</ul>"; inList = false; }
-    if (line.trim()) out += `<p>${inline(line)}</p>`;
+const LIST = /^\s*([-*•]|\d+[.)])\s+(.*)/;
+function markdown(text) {
+  const lines = esc(text.replace(/\r/g, "")).split("\n");
+  let out = "", i = 0;
+  while (i < lines.length) {
+    const line = lines[i];
+    if (/^```/.test(line)) {
+      const code = [];
+      for (i++; i < lines.length && !/^```/.test(lines[i]); i++) code.push(lines[i]);
+      out += `<pre><code>${code.join("\n")}</code></pre>`; i++; continue;
+    }
+    const h = line.match(/^(#{1,4})\s+(.*)/);
+    if (h) { out += `<h4>${inline(h[2])}</h4>`; i++; continue; }
+    if (/^\s*\|.*\|\s*$/.test(line) && /^\s*\|[\s:|-]+\|\s*$/.test(lines[i + 1] || "")) {
+      const cells = (l) => l.trim().replace(/^\||\|$/g, "").split("|").map((c) => inline(c.trim()));
+      let t = `<div class="tbl"><table><thead><tr>${cells(line).map((c) => `<th>${c}</th>`).join("")}</tr></thead><tbody>`;
+      for (i += 2; i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i]); i++) t += `<tr>${cells(lines[i]).map((c) => `<td>${c}</td>`).join("")}</tr>`;
+      out += t + "</tbody></table></div>"; continue;
+    }
+    const li = line.match(LIST);
+    if (li) {
+      const tag = /\d/.test(li[1]) ? "ol" : "ul";
+      out += `<${tag}>`;
+      for (let m; i < lines.length && (m = lines[i].match(LIST)); i++) out += `<li>${inline(m[2])}</li>`;
+      out += `</${tag}>`; continue;
+    }
+    if (!line.trim()) { i++; continue; }
+    const para = [];
+    while (i < lines.length && lines[i].trim() && !/^```|^#{1,4}\s/.test(lines[i]) && !LIST.test(lines[i])) para.push(lines[i++]);
+    out += `<p>${inline(para.join("<br>"))}</p>`;
   }
-  return inList ? out + "</ul>" : out;
+  return out;
 }
 
-function modeHint() {
-  const h = $("modeHint");
-  if (!h) return;
-  const n = S.detail?.tables || 0;
-  h.textContent = { auto: n ? "Questions like how much, how many, total, trend or top 5 are answered with a SQL query over your tables; everything else from passages." : "Answers come from passages of your files, with numbered citations.",
-    documents: "The closest passages of your files are found and the model answers from them, citing each one.",
-    tables: "The model writes one read-only SQL query over your tables; you see the query and its result." }[S.mode] || "";
+// ---------- chat view ----------
+const MODES = [["auto", "Auto", "SQL for how much / how many questions about your tables, passages for the rest"],
+               ["documents", "Documents", "Always answer from passages, with citations"],
+               ["tables", "Tables (SQL)", "Always answer with a SQL query over your tables"]];
+function showChat() {
+  $("view").innerHTML = `
+    <div class="thread" id="thread"></div>
+    <div class="composer-wrap"><div class="composer-col">
+      <div id="indexbar"></div>
+      <div class="menu" id="kbMenu" hidden></div>
+      <form class="composer" id="composer">
+        <div class="c-top">
+          <button type="button" class="kb-chip" id="kbChip" aria-haspopup="true" title="Collection to ask about"></button>
+          <div class="seg" role="radiogroup" aria-label="Answer from">
+            ${MODES.map(([v, l, t]) => `<label title="${t}"><input type="radio" name="mode" value="${v}" ${S.mode === v ? "checked" : ""}>${l}</label>`).join("")}
+          </div>
+        </div>
+        <textarea id="question" rows="1" placeholder="Ask about your files" aria-label="Message"></textarea>
+        <div class="c-bottom">
+          <button type="button" class="icon-btn" id="attachBtn" title="Add files to this collection" aria-label="Add files">${icon("clip")}</button>
+          <span class="c-hint">Type # to pick a collection · Enter to send, Shift+Enter for a new line</span>
+          <button type="submit" class="send" id="sendBtn" aria-label="Send">${icon("up")}</button>
+        </div>
+      </form>
+      <div class="fine">Answers come from your files and can still be wrong. Check the sources and queries.</div>
+    </div></div>`;
+  wireComposer();
+  renderThread(true);
+  renderComposer();
+  if (!S.streaming && !narrow()) $("question").focus();
+  if (S.indexPoll) pollIndex(S.indexPoll);
+}
+
+function suggestions() {
+  const c = collectionInfo(S.chat.collection);
+  const list = [["Summarize", "What are the main topics in these files?"], ["Find", "Which files mention "]];
+  if (c?.tables) list.push(["Count", "How many rows are in the biggest table?"], ["Trend", "How did the totals change by year since 2015?"]);
+  return list;
+}
+function renderThread(jump) {
+  const th = $("thread");
+  if (!th) return;
+  const msgs = S.chat.messages;
+  if (!msgs.length) {
+    const c = collectionInfo(S.chat.collection);
+    const sub = !S.collections.length ? `First make a collection of your files in <a href="#/knowledge">Knowledge</a>.`
+      : c ? `Asking about <b>${esc(c.name)}</b>: ${c.chunks.toLocaleString()} passages${c.tables ? ` and ${c.tables} tables` : ""}.`
+      : "Pick a collection below to ask about.";
+    th.innerHTML = `<div class="empty"><span class="logo">${logo()}</span><h1>What would you like to know?</h1><p class="muted">${sub}</p>
+      ${c ? `<div class="suggest">${suggestions().map(([t, q]) => `<button type="button" data-suggest="${esc(q)}"><b>${t}</b>${esc(q)}</button>`).join("")}</div>` : ""}</div>`;
+    th.style.display = "grid";
+    return;
+  }
+  th.style.display = "";
+  const stick = jump || th.scrollHeight - th.scrollTop - th.clientHeight < 120;
+  th.innerHTML = `<div class="thread-inner">${msgs.map(renderMessage).join("")}</div>`;
+  if (stick) toBottom();
+}
+function toBottom() { const th = $("thread"); th.style.scrollBehavior = "auto"; th.scrollTop = th.scrollHeight; th.style.scrollBehavior = ""; }
+function updateMessage(i) {
+  const el = document.querySelector(`[data-msg="${i}"]`), th = $("thread");
+  if (!el || !th) return renderThread();
+  const stick = th.scrollHeight - th.scrollTop - th.clientHeight < 120;
+  el.outerHTML = renderMessage(S.chat.messages[i], i);
+  if (stick) toBottom();
 }
 
 function fmtCell(v) {
@@ -442,54 +587,150 @@ function fmtCell(v) {
   if (typeof v === "number") return Number.isInteger(v) ? (Math.abs(v) >= 10000 ? v.toLocaleString() : String(v)) : v.toLocaleString(undefined, { maximumFractionDigits: 6 });
   return String(v);
 }
-
-function renderSQL(t, i) {
-  const s = t.sql;
-  let result = `<div class="msg bad">${esc(s.error || "")}</div>`;
+function renderSQL(m, i) {
+  const s = m.meta.sql;
+  let body = `<div class="rowcount err">${esc(s.error || "")}</div>`;
   if (s.rows) {
     const rows = s.rows.slice(0, 50), n = s.rows.length;
-    result = `<div class="result"><table><thead><tr>${s.columns.map((c) => `<th>${esc(c)}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((v) => `<td class="${typeof v === "number" ? "num" : ""}">${esc(fmtCell(v))}</td>`).join("")}</tr>`).join("")}</tbody></table></div>
-      <div class="small muted" style="margin-top:4px">${n}${s.more ? "+" : ""} row${n === 1 ? "" : "s"}${n > 50 ? ", first 50 shown" : ""}</div>`;
+    const numeric = s.columns.map((_, k) => rows.length && rows.every((r) => r[k] === null || typeof r[k] === "number"));
+    body = `<div class="result"><table><thead><tr>${s.columns.map((c, k) => `<th class="${numeric[k] ? "num" : ""}">${esc(c)}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((v) => `<td class="${typeof v === "number" ? "num" : ""}">${esc(fmtCell(v))}</td>`).join("")}</tr>`).join("")}</tbody></table></div><div class="rowcount">${n}${s.more ? "+" : ""} row${n === 1 ? "" : "s"}${n > 50 ? ", first 50 shown" : ""}</div>`;
   }
-  return `<details class="sqlbox" ${t.sqlClosed ? "" : "open"} ontoggle="S.chats[S.current][${i}].sqlClosed = !this.open"><summary>SQL query and result</summary><pre class="sql">${esc(s.sql)}</pre>${result}</details>`;
+  return `<details class="sqlbox" data-sql="${i}" ${m.ui?.sqlClosed ? "" : "open"}><summary>${icon("db")}SQL query and result</summary><pre>${esc(s.sql)}</pre>${body}</details>`;
+}
+function renderSources(m, i) {
+  const src = m.meta.sources || [];
+  if (!src.length) return "";
+  const open = m.ui?.src, cur = src.find((s) => s.n === open);
+  const label = (s) => `${esc(s.file)}${s.where ? ` · ${esc(s.where)}` : ""}`;
+  return `<div class="sources"><div class="src-chips">${src.map((s) => `<button class="src-chip ${s.n === open ? "on" : ""}" data-src="${s.n}" data-i="${i}" title="${label(s)}"><span class="n">${s.n}</span><span class="f">${label(s)}</span></button>`).join("")}</div>
+    ${cur ? `<div class="src-panel"><div class="t">[${cur.n}] ${label(cur)}</div><div class="x">${esc(cur.text)}</div></div>` : ""}</div>`;
+}
+function renderMessage(m, i) {
+  if (m.role === "user") return `<div class="msg-user" data-msg="${i}">${esc(m.content)}</div>`;
+  const meta = m.meta || {};
+  const route = meta.route === "tables" ? '<span class="tag sql">SQL</span>' : meta.route === "documents" ? '<span class="tag">Documents</span>' : "";
+  const head = `<div class="msg-head"><b>Local RAG</b>${meta.model ? `<span>${esc(meta.model)}</span>` : ""}${route}${meta.stopped ? '<span class="tag stopped">Stopped</span>' : ""}</div>`;
+  const searched = meta.searched ? `<div class="searched">Searched for: “${esc(meta.searched)}”</div>` : "";
+  const notes = (meta.notes || []).map((n) => `<div class="note">${esc(n)}</div>`).join("");
+  let body = "";
+  if (m.content) body = `<div class="md">${markdown(m.content)}</div>`;
+  else if (m.live && !meta.error) body = `<div class="thinking"><span class="dots"><i></i><i></i><i></i></span><span>${esc(m.stage || "Searching your files")}… ${m.secs ? m.secs + " s" : ""}${m.secs > 8 ? " (a computer without a GPU can take a minute)" : ""}</span></div>`;
+  else if (meta.stopped) body = `<div class="muted small">Stopped before any answer.</div>`;
+  const err = meta.error ? `<div class="err">${esc(meta.error)}</div>` : "";
+  const acts = m.live ? "" : `<div class="msg-acts">${m.content ? `<button class="icon-btn" data-copy="${i}" title="Copy answer" aria-label="Copy answer">${icon("copy")}</button>` : ""}<button class="icon-btn" data-again="${i}" title="Ask again" aria-label="Ask again">${icon("again")}</button></div>`;
+  return `<div class="msg-ai" data-msg="${i}"><span class="logo">${logo()}</span><div style="min-width:0">${head}${searched}${notes}${body}${err}${meta.sql ? renderSQL(m, i) : ""}${renderSources(m, i)}${acts}</div></div>`;
 }
 
-function renderTurn(t, i) {
-  const sources = (t.sources || []).map((s) => `<div class="src" data-n="${s.n}" onclick="this.classList.toggle('open')"><b>[${s.n}] ${esc(s.file)}</b>${s.where ? ` <span class="muted">· ${esc(s.where)}</span>` : ""}<div class="snip">${esc(s.text)}</div></div>`).join("");
-  const route = t.route ? `<div class="route">${t.route === "tables" ? "From tables, with SQL" + (t.tables?.length ? ": " + t.tables.map(esc).join(", ") : "") : "From documents"}</div>` : "";
-  const note = t.note ? `<div class="msg" style="margin:0 0 6px">${esc(t.note)}</div>` : "";
-  const thinking = `<div class="thinking">${esc(t.stage || "Searching your files")}… ${t.secs ? t.secs + " s" : ""}${t.secs > 5 ? " (a laptop without a GPU can take a minute or two)" : ""}</div>`;
-  const body = t.error ? `<div class="msg bad">${esc(t.error)}</div>` : t.answer ? `<div class="body">${renderAnswer(t.answer)}</div>` : thinking;
-  const srcBox = sources ? `<details class="srcbox" ${t.open ? "open" : ""} ontoggle="S.chats[S.current][${i}].open = this.open"><summary>${t.sources.length} sources</summary><div class="sources">${sources}</div></details>` : "";
-  return `<div class="q">${esc(t.q)}</div><div class="a" data-turn="${i}">${route}${note}${body}${t.sql ? renderSQL(t, i) : ""}${srcBox}</div>`;
+function renderComposer() {
+  const chip = $("kbChip");
+  if (!chip) return;
+  const c = collectionInfo(S.chat.collection);
+  chip.className = "kb-chip" + (c ? "" : " none");
+  chip.innerHTML = `${icon("db")}<span>${c ? esc(c.name) : "Pick a collection"}</span>${icon("down")}`;
+  const tables = document.querySelector('.seg input[value="tables"]');
+  tables.disabled = !(c && c.tables);
+  if (tables.disabled && tables.checked) document.querySelector('.seg input[value="auto"]').checked = true;
+  const send = $("sendBtn");
+  if (S.streaming) { send.className = "send stop"; send.innerHTML = icon("stop"); send.disabled = false; send.title = "Stop"; send.setAttribute("aria-label", "Stop"); }
+  else { send.className = "send"; send.innerHTML = icon("up"); send.title = "Send"; send.setAttribute("aria-label", "Send"); send.disabled = !$("question").value.trim(); }
+  $("question").placeholder = c ? `Ask about ${c.name}` : "Pick a collection, then ask about your files";
+}
+const currentMode = () => document.querySelector(".seg input:checked")?.value || "auto";
+
+function wireComposer() {
+  const ta = $("question");
+  const grow = () => { ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight, 220) + "px"; };
+  ta.addEventListener("input", () => {
+    grow();
+    renderComposer();
+    const before = ta.value.slice(0, ta.selectionStart), m = before.match(/(?:^|\s)#([^\s#]*)$/);
+    if (m) openMenu(m[1], before.length - m[1].length - 1); else if (S.menu && S.menu.hash !== undefined) closeMenu();
+  });
+  ta.addEventListener("keydown", (e) => {
+    if (S.menu) {
+      const n = S.menu.items.length;
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); if (n) { S.menu.active = (S.menu.active + (e.key === "ArrowDown" ? 1 : n - 1)) % n; drawMenu(); } return; }
+      if ((e.key === "Enter" || e.key === "Tab") && n) { e.preventDefault(); pickCollection(S.menu.items[S.menu.active].name); return; }
+      if (e.key === "Escape") { e.preventDefault(); closeMenu(); return; }
+    }
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(); }
+  });
+  $("composer").onsubmit = (e) => { e.preventDefault(); if (S.streaming) stop(); else submit(); };
+  $("kbChip").onclick = () => (S.menu ? closeMenu() : openMenu("", undefined));
+  document.querySelectorAll(".seg input").forEach((r) => (r.onchange = () => { S.mode = r.value; store.set("localrag.mode", r.value); }));
+  $("attachBtn").onclick = () => { if (!S.chat.collection) { openMenu("", undefined); return; } $("filePicker").click(); };
+  $("filePicker").onchange = () => { addFiles([...$("filePicker").files]); $("filePicker").value = ""; };
+  const comp = $("composer"), view = $("view");
+  view.ondragover = (e) => { if ($("composer") && [...e.dataTransfer.types].includes("Files")) { e.preventDefault(); comp.classList.add("drag"); } };
+  view.ondragleave = (e) => { if (!view.contains(e.relatedTarget)) comp.classList.remove("drag"); };
+  view.ondrop = (e) => { if (!$("composer") || !e.dataTransfer.files.length) return; e.preventDefault(); comp.classList.remove("drag"); addFiles([...e.dataTransfer.files]); };
+  $("thread").onclick = threadClick;
+  $("thread").addEventListener("toggle", (e) => { const d = e.target.closest?.("[data-sql]"); if (d) { const m = S.chat.messages[+d.dataset.sql]; m.ui = { ...m.ui, sqlClosed: !d.open }; } }, true);
 }
 
-function showSource(btn) {
-  const a = btn.closest(".a"), box = a.querySelector(".srcbox");
-  if (!box) return;
-  box.open = true;
-  S.chats[S.current][+a.dataset.turn].open = true;
-  a.querySelectorAll(".src").forEach((s) => s.classList.toggle("hl", s.dataset.n === btn.dataset.n));
-  a.querySelector(`.src[data-n="${btn.dataset.n}"]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+// ---------- collection picker (# menu) ----------
+function openMenu(filter, hashStart) {
+  const f = (filter || "").toLowerCase();
+  S.menu = { items: S.collections.filter((c) => c.name.toLowerCase().includes(f)), active: 0, hash: hashStart };
+  drawMenu();
 }
+function drawMenu() {
+  const menu = $("kbMenu");
+  if (!S.menu || !menu) return;
+  const items = S.menu.items.map((c, k) => `<button type="button" class="${k === S.menu.active ? "on" : ""}" data-pick="${esc(c.name)}">${icon("db")}<span>${esc(c.name)}</span><span class="meta">${c.chunks.toLocaleString()} passages${c.tables ? ` · ${c.tables} tables` : ""}</span></button>`).join("");
+  menu.innerHTML = `<div class="mh">Ask about a collection</div>${items || '<div class="mh">No collection matches.</div>'}<hr><a href="#/knowledge">${icon("plus")}<span>Make or manage collections</span></a>`;
+  menu.hidden = false;
+}
+function closeMenu() { S.menu = null; const m = $("kbMenu"); if (m) m.hidden = true; }
+function pickCollection(name) {
+  const ta = $("question");
+  if (S.menu && S.menu.hash !== undefined) {
+    const end = ta.selectionStart;
+    ta.value = (ta.value.slice(0, S.menu.hash) + ta.value.slice(end)).replace(/\s{2,}/g, " ").replace(/^\s+/, "");
+  }
+  closeMenu();
+  S.chat.collection = name;
+  store.set("localrag.collection", name);
+  if (S.chat.id) api(`/api/chats/${enc(S.chat.id)}/collection`, { collection: name }).catch(() => {});
+  renderComposer();
+  if (!S.chat.messages.length) renderThread();
+  ta.focus();
+}
+document.addEventListener("click", (e) => {
+  const pick = e.target.closest("[data-pick]");
+  if (pick) { pickCollection(pick.dataset.pick); return; }
+  if (S.menu && !e.target.closest("#kbMenu") && !e.target.closest("#kbChip")) closeMenu();
+});
 
-async function ask() {
-  const q = $("question").value.trim();
-  if (!q || $("askBtn").disabled) return;
-  const name = S.current, chat = S.chats[name], turn = { q, answer: "", sources: [], stage: "Searching your files", secs: 0 };
-  chat.push(turn);
-  $("question").value = "";
-  const redraw = () => {
-    if (S.current !== name) return;
-    const th = $("thread"), stick = th.scrollHeight - th.scrollTop - th.clientHeight < 80;
-    th.innerHTML = chat.map(renderTurn).join("");
-    if (stick) th.scrollTop = th.scrollHeight;
-  };
-  $("askBtn").disabled = true; redraw();
-  let stageStart = Date.now();
-  const tick = setInterval(() => { if (!turn.answer && !turn.error) { turn.secs = Math.round((Date.now() - stageStart) / 1000); redraw(); } }, 1000);
+// ---------- asking ----------
+async function submit() {
+  const ta = $("question"), q = ta.value.trim();
+  if (!q || S.streaming) return;
+  if (!S.chat.collection) { openMenu("", undefined); return; }
+  ta.value = ""; ta.style.height = "auto";
+  await ask(q);
+}
+async function ask(question) {
+  const chat = S.chat;
   try {
-    const r = await api(`/api/c/${enc(name)}/ask`, { question: q, model: $("modelSelect").value, mode: S.mode });
+    if (!chat.id) {
+      const { id } = await api("/api/chats", { collection: chat.collection });
+      chat.id = id;
+      history.replaceState(null, "", `#/chat/${enc(id)}`);
+    }
+  } catch (e) { alert(e.message); return; }
+  chat.messages.push({ role: "user", content: question, meta: {} });
+  const live = { role: "assistant", content: "", meta: { model: S.model }, live: true, stage: "Searching your files", secs: 0 };
+  chat.messages.push(live);
+  const i = chat.messages.length - 1, controller = new AbortController();
+  S.streaming = { controller, chat };
+  renderThread(true); renderComposer(); refreshChats();
+  let stageStart = Date.now();
+  const tick = setInterval(() => { if (!live.content) { live.secs = Math.round((Date.now() - stageStart) / 1000); if (S.chat === chat) updateMessage(i); } }, 1000);
+  try {
+    const r = await fetch(`/api/chats/${enc(chat.id)}/ask`, { method: "POST", signal: controller.signal, headers: { "X-Token": TOKEN, "Content-Type": "application/json" },
+      body: JSON.stringify({ question, model: S.model, mode: currentMode(), collection: chat.collection }) });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
     const reader = r.body.getReader(), dec = new TextDecoder();
     let buf = "";
     for (;;) {
@@ -498,32 +739,232 @@ async function ask() {
       buf += dec.decode(value, { stream: true });
       let nl;
       while ((nl = buf.indexOf("\n")) >= 0) {
-        const msg = JSON.parse(buf.slice(0, nl)); buf = buf.slice(nl + 1);
-        if (msg.stage) { turn.stage = msg.stage; turn.secs = 0; stageStart = Date.now(); }
-        if (msg.route) turn.route = msg.route;
-        if (msg.tables) turn.tables = msg.tables;
-        if (msg.sources) turn.sources = msg.sources;
-        if (msg.sql) turn.sql = msg;
-        if (msg.note) turn.note = msg.note;
-        if (msg.text) turn.answer += msg.text;
-        if (msg.error) turn.error = msg.error;
-        redraw();
+        const ev = JSON.parse(buf.slice(0, nl)); buf = buf.slice(nl + 1);
+        if (ev.stage) { live.stage = ev.stage; live.secs = 0; stageStart = Date.now(); }
+        if (ev.text) live.content += ev.text;
+        if (ev.sql) live.meta.sql = ev;
+        if (ev.note) (live.meta.notes ||= []).push(ev.note);
+        if (ev.error) live.meta.error = ev.error;
+        for (const k of ["route", "sources", "tables", "searched"]) if (ev[k]) live.meta[k] = ev[k];
+        if (S.chat === chat) updateMessage(i);
       }
     }
-    if (!turn.answer && !turn.error) turn.error = "The model returned no text.";
-  } catch (e) { turn.error = e.message; }
+    if (!live.content && !live.meta.error && !live.meta.stopped && !live.meta.sql) live.meta.error = "The model returned no text.";
+  } catch (e) {
+    if (e.name === "AbortError") live.meta.stopped = true; else live.meta.error = e.message;
+  }
   clearInterval(tick);
-  if (S.current === name) $("askBtn").disabled = false;
-  redraw();
+  live.live = false;
+  S.streaming = null;
+  if (S.chat === chat) { updateMessage(i); renderComposer(); }
+  refreshChats();
+}
+function stop() { S.streaming?.controller.abort(); }
+
+async function threadClick(e) {
+  const sug = e.target.closest("[data-suggest]");
+  if (sug) { const ta = $("question"); ta.value = sug.dataset.suggest; ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); ta.dispatchEvent(new Event("input")); return; }
+  const chip = e.target.closest("[data-src]");
+  if (chip) { const m = S.chat.messages[+chip.dataset.i], n = +chip.dataset.src; m.ui = { ...m.ui, src: m.ui?.src === n ? null : n }; updateMessage(+chip.dataset.i); return; }
+  const cite = e.target.closest("[data-cite]");
+  if (cite) {
+    const i = +cite.closest("[data-msg]").dataset.msg, m = S.chat.messages[i], n = +cite.dataset.cite;
+    if ((m.meta.sources || []).some((s) => s.n === n)) { m.ui = { ...m.ui, src: n }; updateMessage(i); }
+    return;
+  }
+  const copy = e.target.closest("[data-copy]");
+  if (copy) {
+    try { await navigator.clipboard.writeText(S.chat.messages[+copy.dataset.copy].content); copy.innerHTML = icon("check"); setTimeout(() => (copy.innerHTML = icon("copy")), 1200); }
+    catch (err) { alert("The browser blocked copying."); }
+    return;
+  }
+  const again = e.target.closest("[data-again]");
+  if (again && !S.streaming) {
+    const prev = S.chat.messages.slice(0, +again.dataset.again).reverse().find((m) => m.role === "user");
+    if (prev) ask(prev.content);
+  }
+}
+
+// ---------- adding files from the chat ----------
+function setIndexBar(html, kind) { const el = $("indexbar"); if (el) { el.className = html ? "indexbar" + (kind ? " " + kind : "") : ""; el.innerHTML = html || ""; } }
+async function addFiles(files) {
+  const name = S.chat.collection;
+  if (!files.length) return;
+  if (!name) { openMenu("", undefined); return; }
+  const errors = [];
+  for (const [k, f] of files.entries()) {
+    setIndexBar(`Adding ${esc(f.name)} to <b>${esc(name)}</b> (${k + 1} of ${files.length})…`);
+    try { await api(`/api/c/${enc(name)}/upload?filename=${enc(f.name)}`, f, true); } catch (e) { errors.push(e.message); }
+  }
+  if (errors.length === files.length) { setIndexBar(esc(errors.join(" ")), "bad"); return; }
+  try { await api(`/api/c/${enc(name)}/update`, {}); } catch (e) { setIndexBar(esc(e.message), "bad"); return; }
+  S.indexErrors = errors;
+  setTimeout(() => pollIndex(name), 300);
+}
+async function pollIndex(name) {
+  clearTimeout(S.indexTimer);
+  S.indexPoll = name;
+  let d;
+  try { d = await api(`/api/c/${enc(name)}`); } catch (e) { S.indexPoll = null; return; }
+  const job = d.job || {};
+  if (job.state === "running") {
+    const pct = job.total ? Math.round((100 * job.done) / job.total) : 0;
+    setIndexBar(`<span>Indexing <b>${esc(name)}</b>: ${esc(job.message)}</span><progress max="100" value="${pct}"></progress>`);
+    S.indexTimer = setTimeout(() => pollIndex(name), 1000);
+    return;
+  }
+  S.indexPoll = null;
+  await refreshCollections();
+  renderComposer();
+  if (job.state === "error") { setIndexBar(esc(job.message), "bad"); return; }
+  const r = job.report || { added: 0, updated: 0, chunks: 0, errors: [] };
+  const problems = [...(S.indexErrors || []), ...(r.errors || [])], n = r.added + r.updated;
+  setIndexBar(`Added to <b>${esc(name)}</b>: ${n} file${n === 1 ? "" : "s"}, ${r.chunks.toLocaleString()} new passages. You can ask about them now.${problems.length ? ` <span class="err">${esc(problems.join(" "))}</span>` : ""}`, problems.length ? "bad" : "ok");
+  S.indexErrors = [];
+  S.indexTimer = setTimeout(() => setIndexBar(""), problems.length ? 12000 : 6000);
+}
+
+// ---------- knowledge ----------
+async function showKnowledge() {
+  await refreshCollections();
+  $("view").dataset.collection = "";
+  const cards = S.collections.map((c) => `<a class="kb-card" href="#/knowledge/${enc(c.name)}"><span class="ic">${icon("db")}</span><b>${esc(c.name)}</b>
+    <span class="muted small">${c.chunks.toLocaleString()} passages · ${c.files} file${c.files === 1 ? "" : "s"}${c.tables ? ` · ${c.tables} tables` : ""}</span>
+    ${c.pending ? `<span class="badge">${c.pending} waiting for an index update</span>` : `<span class="acts"><button class="btn" data-chat-with="${esc(c.name)}">${icon("chat")}Chat about it</button></span>`}</a>`).join("");
+  $("view").innerHTML = `<div class="page"><div class="page-inner">
+    <div><h1>Knowledge</h1><p class="muted">A collection is a set of your files with its own search index, kept on this computer. In a chat, type # to ask about one.</p></div>
+    <form class="row" id="newKb"><input class="field" id="newKbName" placeholder="New collection name, for example Lobster papers" aria-label="New collection name"><button class="btn primary" type="submit">${icon("plus")}Create</button></form>
+    <div class="msgline" id="newKbMsg"></div>
+    ${cards ? `<div class="kb-grid">${cards}</div>` : `<p class="muted">No collections yet. Name one above to start.</p>`}
+  </div></div>`;
+  $("newKb").onsubmit = async (e) => {
+    e.preventDefault();
+    const name = $("newKbName").value.trim();
+    if (!name) return;
+    try { const r = await api("/api/collections", { name }); await refreshCollections(); location.hash = `#/knowledge/${enc(r.name)}`; }
+    catch (err) { $("newKbMsg").textContent = err.message; $("newKbMsg").className = "msgline bad"; }
+  };
+  $("view").querySelectorAll("[data-chat-with]").forEach((b) => (b.onclick = (e) => { e.preventDefault(); startChatWith(b.dataset.chatWith); }));
+}
+function startChatWith(name) {
+  store.set("localrag.collection", name);
+  S.chat = { id: null, title: "", collection: name, messages: [] };
+  if (location.hash === "#/") route(); else location.hash = "#/";
+}
+
+const fmtSize = (n) => n > 1e9 ? (n / 1e9).toFixed(1) + " GB" : n > 1e6 ? (n / 1e6).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1e3)) + " KB";
+function fileRow(f) {
+  const label = { indexed: "indexed", new: "not indexed yet", changed: "changed", removed: "removed", error: "problem" }[f.state];
+  const sub = [f.kind, f.size ? fmtSize(f.size) : "", f.chunks ? f.chunks.toLocaleString() + " passages" : "", f.added ? "" : "linked"].filter(Boolean).join(" · ");
+  const note = f.error || f.notes ? `<span class="sub" style="color:${f.error ? "var(--bad)" : "var(--warn)"}">${esc(f.error || f.notes)}</span>` : "";
+  const rm = f.added && f.state !== "removed" ? `<button class="icon-btn" data-remove="${esc(f.key)}" title="Remove this file" aria-label="Remove ${esc(f.name)}">${icon("trash")}</button>` : "";
+  return `<li><span class="name">${esc(f.name)}<span class="sub">${esc(sub)}</span>${note}</span><span class="chip ${f.state}">${label}</span>${rm}</li>`;
+}
+
+async function showCollection(name) {
+  try { S.detail = await api(`/api/c/${enc(name)}`); } catch (e) { location.hash = "#/knowledge"; return; }
+  const d = S.detail, job = d.job || {}, running = job.state === "running", s = d.settings;
+  const same = $("view").dataset.collection === name;
+  const keep = { link: $("linkPath")?.value || "", focus: document.activeElement?.id, scroll: document.querySelector(".list")?.scrollTop || 0,
+                 settings: $("settingsBox")?.open, tables: $("tablesBox")?.open, top: document.querySelector(".page")?.scrollTop || 0, msg: $("kbMsg")?.outerHTML };
+  const links = s.sources.map((p) => {
+    const n = d.files.filter((f) => !f.added && (f.key === p || f.key.startsWith(p + "/") || f.key.startsWith(p + "\\"))).length;
+    const base = p.split(/[\\/]/).filter(Boolean).pop() || p;
+    return `<li><span class="name"><b>${esc(base)}</b><span class="sub">${esc(p)} · ${n} file${n === 1 ? "" : "s"}</span></span>${d.missing.includes(p) ? '<span class="chip error">not found</span>' : '<span class="chip">linked</span>'}<button class="icon-btn" data-unlink="${esc(p)}" title="Stop indexing this path (the files are not touched)" aria-label="Unlink ${esc(base)}">${icon("trash")}</button></li>`;
+  }).join("");
+  let jobHTML = "";
+  if (running) jobHTML = `<progress max="100" value="${job.total ? Math.round((100 * job.done) / job.total) : 0}"></progress><div class="msgline">${esc(job.message)}</div>`;
+  else if (job.state === "error") jobHTML = `<div class="msgline bad">${esc(job.message)}</div>`;
+  else if (job.report) { const r = job.report; jobHTML = `<div class="msgline">${job.state === "stopped" ? "Stopped." : "Done."} ${r.added} added, ${r.updated} updated, ${r.removed} removed, ${r.unchanged} unchanged; ${r.chunks.toLocaleString()} new passages.</div>`; }
+  $("view").dataset.collection = name;
+  $("view").innerHTML = `<div class="page"><div class="page-inner">
+    <a class="back" href="#/knowledge">${icon("back")}Knowledge</a>
+    <div class="row" style="align-items:flex-end"><div style="flex:1 1 260px;min-width:0"><h1 style="overflow-wrap:anywhere">${esc(d.name)}</h1><p class="muted">${d.chunks.toLocaleString()} passages from ${d.files.filter((f) => f.state !== "removed").length} files${d.tables ? ` · ${d.tables} tables for SQL questions` : ""}</p></div>
+      <button class="btn primary" id="chatHere">${icon("chat")}Chat about it</button><button class="btn danger" id="delKb">${icon("trash")}Delete</button></div>
+    <div class="cols">
+      <div class="card">
+        <h2>Files and folders</h2>
+        <div class="drop" id="drop" tabindex="0" role="button"><b>Drop files here, or click to choose</b><span class="muted small">PDF, Word, PowerPoint, text, Markdown, HTML, CSV, Excel, Parquet, SQLite, DuckDB. Files are copied into this collection.</span></div>
+        <form class="row" id="linkForm"><input class="field" id="linkPath" placeholder="Or link a folder or database: /Users/you/Documents/papers" aria-label="Folder or database path"><button class="btn" type="submit">Link</button></form>
+        <div class="muted small">Linked paths are read where they are; nothing is copied, and changes are picked up at the next update.</div>
+        <div class="msgline" id="kbMsg"></div>
+        ${links || d.files.length ? `<ul class="list">${links}${d.files.map(fileRow).join("")}</ul>` : ""}
+      </div>
+      <div style="display:grid;gap:16px;min-width:0">
+        <div class="card">
+          <h2>Index</h2>
+          <div class="muted small">${d.pending ? `<b style="color:var(--warn)">${d.pending} file${d.pending === 1 ? "" : "s"} waiting.</b> ` : "Everything is indexed. "}Only new or changed files are read again.</div>
+          <div class="row"><button class="btn primary" id="updateBtn" ${running || !S.status?.server ? "disabled" : ""}>${running ? "Updating…" : "Update index"}</button>${running ? '<button class="btn" id="stopBtn">Stop</button>' : ""}</div>
+          ${jobHTML}
+        </div>
+        ${d.tables ? `<details class="card" id="tablesBox" ${keep.tables ? "open" : ""}><summary><b>${d.tables} table${d.tables === 1 ? "" : "s"}</b> <span class="muted small">can answer questions with SQL</span></summary><ul class="list">${d.table_list.map((t) => `<li><span class="name"><code>${esc(t.name)}</code><span class="sub">${t.rows.toLocaleString()} rows · ${t.columns} columns · ${esc(t.file)}</span></span></li>`).join("")}</ul></details>` : ""}
+        <details class="card" id="settingsBox" ${keep.settings ? "open" : ""}><summary><b>Settings</b></summary><div class="settings">
+          <label for="topk">Passages per answer</label><input class="field" id="topk" value="${s.top_k}" style="width:80px">
+          <label for="maxrows">Table rows to index for search</label><input class="field" id="maxrows" value="${s.max_rows}" style="width:110px">
+          <span>Search model</span><code>${esc(s.embed_model)}</code>
+          <span>Stored in</span><code style="overflow-wrap:anywhere">collections/${esc(d.name)}</code>
+        </div></details>
+      </div>
+    </div>
+  </div></div>`;
+  if (same) {
+    $("linkPath").value = keep.link;
+    if (keep.msg) $("kbMsg").outerHTML = keep.msg;
+    if (keep.focus && $(keep.focus)) $(keep.focus).focus();
+    const list = document.querySelector(".list"); if (list) list.scrollTop = keep.scroll;
+    document.querySelector(".page").scrollTop = keep.top;
+  }
+  wireCollection(d);
+  clearTimeout(S.polling);
+  if (running) S.polling = setTimeout(() => { if (parseHash().arg === name) showCollection(name); }, 1000);
+}
+function wireCollection(d) {
+  const name = d.name, drop = $("drop"), picker = $("filePicker");
+  const say = (text, bad) => { $("kbMsg").className = "msgline" + (bad ? " bad" : ""); $("kbMsg").textContent = text; };
+  const upload = async (files) => {
+    const errors = [];
+    for (const [k, f] of files.entries()) {
+      say(`Adding ${k + 1} of ${files.length}: ${f.name}…`);
+      try { await api(`/api/c/${enc(name)}/upload?filename=${enc(f.name)}`, f, true); } catch (e) { errors.push(e.message); }
+    }
+    say(errors.join(" "), errors.length > 0);
+    await showCollection(name);
+  };
+  drop.onclick = () => { picker.onchange = () => { upload([...picker.files]); picker.value = ""; }; picker.click(); };
+  drop.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); drop.click(); } };
+  drop.ondragover = (e) => { e.preventDefault(); drop.classList.add("over"); };
+  drop.ondragleave = () => drop.classList.remove("over");
+  drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove("over"); upload([...e.dataTransfer.files]); };
+  $("linkForm").onsubmit = async (e) => {
+    e.preventDefault();
+    const path = $("linkPath").value.trim();
+    if (!path) return;
+    try { await api(`/api/c/${enc(name)}/link`, { path }); $("linkPath").value = ""; say(""); await showCollection(name); }
+    catch (err) { say(err.message, true); }
+  };
+  $("updateBtn").onclick = async () => { await api(`/api/c/${enc(name)}/update`, {}).catch((e) => alert(e.message)); setTimeout(() => showCollection(name), 300); };
+  if ($("stopBtn")) $("stopBtn").onclick = () => api(`/api/c/${enc(name)}/stop`, {});
+  $("chatHere").onclick = () => startChatWith(name);
+  $("delKb").onclick = async () => {
+    if (!confirm(`Delete the collection "${name}"?\n\nThis removes its index and the files you dropped into it. Linked folders and databases are not touched. Chats about it stay, but cannot be continued.`)) return;
+    await api(`/api/c/${enc(name)}/delete`, {}).catch((e) => alert(e.message));
+    if (store.get("localrag.collection", "") === name) store.set("localrag.collection", "");
+    location.hash = "#/knowledge";
+  };
+  const setting = (id, key) => { $(id).onchange = (e) => api(`/api/c/${enc(name)}/settings`, { [key]: parseInt(e.target.value, 10) || 1 }).then(() => showCollection(name)).catch((err) => alert(err.message)); };
+  setting("topk", "top_k"); setting("maxrows", "max_rows");
+  $("view").querySelector(".list")?.addEventListener("click", async (e) => {
+    const rm = e.target.closest("[data-remove]"), un = e.target.closest("[data-unlink]");
+    if (rm) await api(`/api/c/${enc(name)}/remove`, { key: rm.dataset.remove }).catch((err) => alert(err.message));
+    if (un) await api(`/api/c/${enc(name)}/unlink`, { path: un.dataset.unlink }).catch((err) => alert(err.message));
+    if (rm || un) showCollection(name);
+  });
 }
 
 // ---------- start ----------
 (async () => {
-  await refreshStatus();
-  await refreshCollections();
-  let last = null;
-  try { last = localStorage.getItem("localrag.current"); } catch (e) {}
-  if (last && S.collections.some((c) => c.name === last)) openCollection(last); else renderWelcome();
+  await Promise.all([refreshStatus(), refreshCollections().catch(() => {}), refreshChats().catch(() => {})]);
+  route();
 })();
 </script>
 </body>

@@ -4,11 +4,13 @@ Ollama (https://ollama.com) is the default. Any OpenAI-compatible server on this
 server) also works: set "server": "openai" and "base_url": "http://localhost:1234" in settings.
 Only the Python standard library is used, so there is nothing extra to install.
 """
+import http.client
 import json
 import platform
+import socket
 import subprocess
-import urllib.error
-import urllib.request
+import threading
+import urllib.parse
 
 OLLAMA_URL = "http://localhost:11434"
 
@@ -28,6 +30,53 @@ EMBED_ONLY = ("embed", "bge-", "minilm", "e5-", "gte-")
 
 class ModelError(RuntimeError):
     """The model server is missing, stopped, or refused a request. The message says what to do."""
+
+
+_local = threading.local()
+
+
+class CancelScope:
+    """Lets another thread abort the model requests this thread makes, as the app's Stop button does.
+
+        with CancelScope() as scope:   # in the thread that talks to the model
+            ...                        # another thread may call scope.cancel()
+
+    cancel() shuts the open connections to the model server, so a request waiting for the model returns at once
+    and the server stops working on it, instead of finishing an answer nobody will read."""
+
+    def __init__(self):
+        self.cancelled = False
+        self._open = set()
+        self._lock = threading.Lock()
+
+    def __enter__(self):
+        _local.scope = self
+        return self
+
+    def __exit__(self, *exc):
+        _local.scope = None
+
+    def track(self, sock):
+        """Register a connection's socket as soon as it is open, before the model has sent anything back."""
+        with self._lock:
+            if self.cancelled:
+                _shut(sock)
+                raise ModelError("Stopped.")
+            self._open.add(sock)
+
+    def cancel(self):
+        with self._lock:
+            self.cancelled = True
+            for sock in self._open:
+                _shut(sock)
+
+
+def _shut(sock):
+    """Shut a socket so that a read blocked on it in another thread returns at once."""
+    try:
+        sock.shutdown(socket.SHUT_RDWR)
+    except OSError:
+        pass
 
 
 def _base(name):
@@ -93,23 +142,38 @@ class Models:
 
     # -- plumbing ---------------------------------------------------------------------------------------------
     def _request(self, path, body=None, timeout=30):
-        data = json.dumps(body).encode() if body is not None else None
-        req = urllib.request.Request(self.base_url + path, data=data, headers={"Content-Type": "application/json"})
+        """An open HTTP response (use it in a with block). http.client is used directly, rather than urllib, so
+        the socket can be handed to a CancelScope while the model is still working and has sent nothing back."""
+        url = urllib.parse.urlsplit(self.base_url + path)
+        cls = http.client.HTTPSConnection if url.scheme == "https" else http.client.HTTPConnection
+        conn = cls(url.hostname, url.port, timeout=timeout)
+        scope = getattr(_local, "scope", None)
         try:
-            return urllib.request.urlopen(req, timeout=timeout)
-        except urllib.error.HTTPError as e:
-            detail = e.read().decode(errors="replace")
+            conn.connect()
+            if scope is not None:
+                scope.track(conn.sock)
+            data = json.dumps(body).encode() if body is not None else None
+            conn.request("POST" if data is not None else "GET", url.path + (f"?{url.query}" if url.query else ""),
+                         body=data, headers={"Content-Type": "application/json"})
+            response = conn.getresponse()
+        except (OSError, http.client.HTTPException) as e:
+            conn.close()
+            if scope is not None and scope.cancelled:
+                raise ModelError("Stopped.") from None
+            name = "Ollama" if self.server == "ollama" else "the model server"
+            raise ModelError(f"Cannot reach {name} at {self.base_url} ({e}). "
+                             f"Start {name} (on a Mac, open the Ollama app) and try again.") from None
+        if response.status >= 400:
+            detail = response.read().decode(errors="replace")
+            conn.close()
             try:
                 detail = json.loads(detail).get("error", detail)
                 if isinstance(detail, dict):
                     detail = detail.get("message", str(detail))
             except ValueError:
                 pass
-            raise ModelError(f"The model server said: {detail}") from None
-        except (urllib.error.URLError, ConnectionError, TimeoutError) as e:
-            name = "Ollama" if self.server == "ollama" else "the model server"
-            raise ModelError(f"Cannot reach {name} at {self.base_url} ({getattr(e, 'reason', e)}). "
-                             f"Start {name} (on a Mac, open the Ollama app) and try again.") from None
+            raise ModelError(f"The model server said: {detail}")
+        return response
 
     def _json(self, path, body=None, timeout=30):
         with self._request(path, body, timeout) as r:
