@@ -22,6 +22,7 @@ from .models import CancelScope, ModelError, Models, is_embed_model, ram_gb, rec
 from .notebooks import NotebookStore, decode_images
 
 PAGE = Path(__file__).with_name("web") / "index.html"
+BRAND = Path(__file__).with_name("web") / "brand"  # Bigelow Laboratory's logos, for this lab's own use
 TOKEN = secrets.token_urlsafe(24)
 JOBS = {}    # collection name -> index update progress
 PULLS = {}   # model name -> download progress
@@ -80,7 +81,9 @@ class Handler(BaseHTTPRequestHandler):
         port = self.server.server_address[1]
         if self.headers.get("Host") not in (f"127.0.0.1:{port}", f"localhost:{port}"):
             return False
-        return self.path in ("/", "/index.html") or secrets.compare_digest(self.headers.get("X-Token", ""), TOKEN)
+        if self.path in ("/", "/index.html") or self.path.startswith("/brand/"):  # the page and its logos
+            return True
+        return secrets.compare_digest(self.headers.get("X-Token", ""), TOKEN)
 
     def route(self):
         parsed = urllib.parse.urlparse(self.path)
@@ -99,6 +102,17 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_header("Content-Type", "text/html; charset=utf-8")
                 self.send_header("Content-Length", str(len(body)))
                 self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                return self.wfile.write(body)
+            if len(parts) == 2 and parts[0] == "brand":
+                image = {p.name: p for p in BRAND.glob("*.png")}.get(parts[1])
+                if image is None:
+                    return self.send_json({"error": "not found"}, 404)
+                body = image.read_bytes()
+                self.send_response(200)
+                self.send_header("Content-Type", "image/png")
+                self.send_header("Content-Length", str(len(body)))
+                self.send_header("Cache-Control", "max-age=86400")
                 self.end_headers()
                 return self.wfile.write(body)
             if parts == ["api", "status"]:

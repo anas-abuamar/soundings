@@ -109,7 +109,7 @@ class Docx:
             cells = []
             for j in range(n):
                 text = str(row[j]) if j < len(row) else ""
-                shade = '<w:shd w:val="clear" w:fill="EEF2F4"/>' if head else ""
+                shade = '<w:shd w:val="clear" w:fill="E1EFF9"/>' if head else ""
                 jc = '<w:jc w:val="right"/>' if j in numeric and not head else ""
                 cells.append(f'<w:tc><w:tcPr><w:tcW w:w="{width}" w:type="dxa"/>{shade}</w:tcPr>'
                              f'<w:p><w:pPr><w:pStyle w:val="TableText"/>{jc}</w:pPr>{_runs(text, bold=head)}</w:p></w:tc>')
@@ -118,14 +118,14 @@ class Docx:
         self.body.append("".join(out))
         self._p("", "TableText")  # Word needs a paragraph between a table and what follows
 
-    def image(self, png, caption=None, max_width_px=620):
+    def image(self, png, caption=None, max_width_px=620, align="center", space_after=0):
         w, h = _png_size(png)
         scale = min(1.0, max_width_px / w)
         cx, cy = int(w * scale * EMU_PER_PX), int(h * scale * EMU_PER_PX)
         self.images.append(png)
         n = len(self.images)
         self.body.append(
-            f'<w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" '
+            f'<w:p><w:pPr><w:spacing w:after="{space_after}"/><w:jc w:val="{align}"/></w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" '
             f'distR="0"><wp:extent cx="{cx}" cy="{cy}"/><wp:docPr id="{n}" name="Picture {n}"/>'
             f'<a:graphic xmlns:a="{A}"><a:graphicData uri="{PIC}"><pic:pic xmlns:pic="{PIC}"><pic:nvPicPr>'
             f'<pic:cNvPr id="{n}" name="image{n}.png"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill>'
@@ -236,12 +236,12 @@ STYLES = (
     '<w:szCs w:val="22"/><w:lang w:val="en-US"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr>'
     '<w:spacing w:after="120" w:line="276" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>'
     + _style("Normal", "Normal", based=None, extra='<w:qFormat/>')
-    + _style("Title", "Title", '<w:spacing w:after="80"/>', '<w:b/><w:sz w:val="44"/><w:color w:val="16323C"/>',
+    + _style("Title", "Title", '<w:spacing w:after="80"/>', '<w:b/><w:sz w:val="44"/><w:color w:val="183C68"/>',
              extra='<w:next w:val="Normal"/><w:qFormat/>')
     + _style("Heading1", "heading 1", '<w:keepNext/><w:spacing w:before="360" w:after="120"/><w:outlineLvl w:val="0"/>',
-             '<w:b/><w:sz w:val="32"/><w:color w:val="0E6A87"/>', extra='<w:next w:val="Normal"/><w:qFormat/>')
+             '<w:b/><w:sz w:val="32"/><w:color w:val="183C68"/>', extra='<w:next w:val="Normal"/><w:qFormat/>')
     + _style("Heading2", "heading 2", '<w:keepNext/><w:spacing w:before="240" w:after="80"/><w:outlineLvl w:val="1"/>',
-             '<w:b/><w:sz w:val="26"/><w:color w:val="16323C"/>', extra='<w:next w:val="Normal"/><w:qFormat/>')
+             '<w:b/><w:sz w:val="26"/><w:color w:val="0067A3"/>', extra='<w:next w:val="Normal"/><w:qFormat/>')
     + _style("Heading3", "heading 3", '<w:keepNext/><w:spacing w:before="200" w:after="60"/><w:outlineLvl w:val="2"/>',
              '<w:b/><w:sz w:val="23"/>', extra='<w:next w:val="Normal"/><w:qFormat/>')
     + _style("Subtle", "Subtle note", rpr='<w:i/><w:color w:val="5C6873"/><w:sz w:val="20"/>')
@@ -251,7 +251,7 @@ STYLES = (
              '<w:rFonts w:ascii="Consolas" w:hAnsi="Consolas"/><w:sz w:val="18"/>')
     + _style("TableText", "Table text", '<w:spacing w:after="0" w:line="240" w:lineRule="auto"/>', '<w:sz w:val="19"/>')
     + '<w:style w:type="table" w:styleId="Grid"><w:name w:val="Table Grid"/><w:tblPr><w:tblBorders>'
-    + "".join(f'<w:{s} w:val="single" w:sz="4" w:space="0" w:color="D3DADF"/>'
+    + "".join(f'<w:{s} w:val="single" w:sz="4" w:space="0" w:color="C9D8E5"/>'
               for s in ("top", "left", "bottom", "right", "insideH", "insideV"))
     + '</w:tblBorders><w:tblCellMar><w:top w:w="40" w:type="dxa"/><w:left w:w="90" w:type="dxa"/>'
       '<w:bottom w:w="40" w:type="dxa"/><w:right w:w="90" w:type="dxa"/></w:tblCellMar></w:tblPr></w:style>'

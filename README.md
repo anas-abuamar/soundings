@@ -18,7 +18,7 @@ worth keeping, with their sources, in a notebook you can export to Word. The lab
                                                                      ──► the query, its result, and the answer
 ```
 
-Version 0.3.0 (November 2026). Mac, Windows and Linux.
+Version 0.3.1 (November 2026). Mac, Windows and Linux.
 
 "RAG" means retrieval-augmented generation: the model looks your passages up before it answers, instead of
 answering from memory. Nothing is trained or fine-tuned. Adding a file only adds it to the search index, so a
@@ -28,7 +28,7 @@ new file can be asked about right after the index update.
 
 ## Start in three steps
 
-**Get it.** Lab members download `local-rag-0.3.0-lab.zip` from the **Releases** page of the private GitHub
+**Get it.** Lab members download `local-rag-0.3.1-lab.zip` from the **Releases** page of the private GitHub
 repository (ask for access if you cannot see it). Unzip it anywhere you keep programs or documents (not inside a
 cloud-synced folder, because the indexes can be large and change often). You get a folder called `local-rag`.
 
@@ -61,6 +61,10 @@ Then ask. A new chat starts on **Maine Ocean Accounts**, already indexed: try on
   them.
 
 To stop the app, close the terminal window it opened (or press Ctrl+C in it).
+
+**The look.** The app wears Bigelow Laboratory's logo and colours (navy for headings, sky blue for highlights,
+DIN-style headings: DIN Alternate on a Mac, Bahnschrift on Windows), in light and dark. Word exports start with
+the Bigelow wordmark. The logos in `localrag/web/brand/` are Bigelow's, for the lab's own use.
 
 **Updating to a new version:** unzip the new version next to the old one, then move your own collections, plus
 `chats.sqlite` and `notebooks.sqlite`, from the old folder's `collections` folder into the new one (keep the new

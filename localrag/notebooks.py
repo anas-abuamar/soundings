@@ -17,6 +17,7 @@ from . import sql as sqlmode
 from .docx import Docx
 
 EXPORT_ROWS = 50
+WORDMARK = Path(__file__).with_name("web") / "brand" / "wordmark.png"  # Bigelow Laboratory, at the top of Word exports
 
 
 def _now():
@@ -226,6 +227,8 @@ def to_markdown(nb, images):
 
 def to_docx(nb, images):
     doc = Docx()
+    if WORDMARK.exists():
+        doc.image(WORDMARK.read_bytes(), max_width_px=250, align="left", space_after=280)
     doc.title(nb["title"])
     doc.note(f"Exported from Local RAG on {dt.date.today().isoformat()}. Answers were written by a model from the "
              f"sources listed under each one: check them against those sources.")

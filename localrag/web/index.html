@@ -3,34 +3,40 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Local RAG</title>
+<title>Local RAG · Bigelow Laboratory</title>
+<link rel="icon" type="image/png" href="/brand/badge.png">
 <style>
 /* Layout: a sidebar of chats and knowledge on the left; the chat thread centred with a floating composer below. */
 :root {
-  --bg: #ffffff; --side: #f5f7f8; --surface: #ffffff; --sunken: #f0f3f5; --hover: #e9edf0; --text: #182026;
-  --muted: #5c6873; --faint: #8b96a0; --border: #e1e6ea; --accent: #0e6a87; --accent-text: #ffffff;
-  --accent-soft: #e0eef3; --ok: #1d7a46; --ok-soft: #e3f3e9; --warn: #946000; --warn-soft: #fbf0da; --bad: #b42318;
-  --bad-soft: #fdeceb; --shadow: 0 6px 28px rgba(18, 32, 40, 0.09); --radius: 14px;
-  /* chart series: a validated categorical order (adjacent pairs stay apart for colour-blind readers) */
-  --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #eda100; --grid: #e8ecee; --axis: #c9d0d5;
+  --bg: #ffffff; --side: #f2f7fb; --surface: #ffffff; --sunken: #edf3f8; --hover: #e1ecf5; --text: #111a24;
+  --muted: #55626f; --faint: #8693a0; --border: #dae4ed; --accent: #0067a3; --accent-text: #ffffff;
+  --accent-soft: #e1eff9; --ok: #4d7a06; --ok-soft: #edf5dc; --warn: #946000; --warn-soft: #fbf0da; --bad: #b42318;
+  --bad-soft: #fdeceb; --shadow: 0 6px 28px rgba(24, 60, 104, 0.10); --radius: 14px;
+  /* Bigelow Laboratory: navy for headings, sky blue for highlights, the darker blue for links and buttons */
+  --navy: #183c68; --sky: #1d95d3; --sky-text: #ffffff;
+  /* chart series: a validated categorical order (adjacent pairs stay apart for colour-blind readers), Bigelow blue first */
+  --s1: #1d95d3; --s2: #eb6834; --s3: #1baf7a; --s4: #eda100; --grid: #e6edf3; --axis: #c3d0dc;
   --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  --head: "DIN Alternate", "DINOT", "DIN Next", Bahnschrift, "D-DIN", system-ui, -apple-system, "Segoe UI", sans-serif;
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #15191c; --side: #101316; --surface: #1c2125; --sunken: #191d21; --hover: #252b30; --text: #e4e8eb;
-    --muted: #9ba5ae; --faint: #6e7984; --border: #2a3137; --accent: #4fb2d0; --accent-text: #07161b;
-    --accent-soft: #15313a; --ok: #5cc98a; --ok-soft: #13281c; --warn: #e5ae4e; --warn-soft: #2d2410; --bad: #f1877c;
-    --bad-soft: #301716; --shadow: 0 6px 28px rgba(0, 0, 0, 0.4); color-scheme: dark;
-    --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; --grid: #283036; --axis: #3b444b;
+    --bg: #0b1828; --side: #07121f; --surface: #10223a; --sunken: #0d1d31; --hover: #17304e; --text: #e6eef6;
+    --muted: #a0b3c7; --faint: #6f849a; --border: #1f3651; --accent: #4cb3e6; --accent-text: #04182a;
+    --accent-soft: #12324e; --ok: #9fcc45; --ok-soft: #1d2a0f; --warn: #e5ae4e; --warn-soft: #2d2410; --bad: #f1877c;
+    --bad-soft: #301716; --shadow: 0 6px 28px rgba(0, 0, 0, 0.45); color-scheme: dark;
+    --navy: #d6e7f5; --sky: #4cb3e6; --sky-text: #04182a;
+    --s1: #3d9be0; --s2: #d95926; --s3: #199e70; --s4: #c98500; --grid: #1d3149; --axis: #2f4762;
   }
 }
 :root[data-theme="dark"] {
-  --bg: #15191c; --side: #101316; --surface: #1c2125; --sunken: #191d21; --hover: #252b30; --text: #e4e8eb;
-  --muted: #9ba5ae; --faint: #6e7984; --border: #2a3137; --accent: #4fb2d0; --accent-text: #07161b;
-  --accent-soft: #15313a; --ok: #5cc98a; --ok-soft: #13281c; --warn: #e5ae4e; --warn-soft: #2d2410; --bad: #f1877c;
-  --bad-soft: #301716; --shadow: 0 6px 28px rgba(0, 0, 0, 0.4); color-scheme: dark;
-  --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; --grid: #283036; --axis: #3b444b;
+  --bg: #0b1828; --side: #07121f; --surface: #10223a; --sunken: #0d1d31; --hover: #17304e; --text: #e6eef6;
+  --muted: #a0b3c7; --faint: #6f849a; --border: #1f3651; --accent: #4cb3e6; --accent-text: #04182a;
+  --accent-soft: #12324e; --ok: #9fcc45; --ok-soft: #1d2a0f; --warn: #e5ae4e; --warn-soft: #2d2410; --bad: #f1877c;
+  --bad-soft: #301716; --shadow: 0 6px 28px rgba(0, 0, 0, 0.45); color-scheme: dark;
+  --navy: #d6e7f5; --sky: #4cb3e6; --sky-text: #04182a;
+  --s1: #3d9be0; --s2: #d95926; --s3: #199e70; --s4: #c98500; --grid: #1d3149; --axis: #2f4762;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
@@ -52,14 +58,20 @@ code { font-family: var(--mono); font-size: 0.88em; background: var(--sunken); p
 .sidebar { background: var(--side); border-right: 1px solid var(--border); display: flex; flex-direction: column; min-width: 0; overflow: hidden; }
 .app.collapsed .sidebar { border-right: 0; }
 .side-top { display: flex; align-items: center; gap: 8px; padding: 14px 12px 8px 16px; }
-.brand { display: flex; align-items: center; gap: 9px; text-decoration: none; color: var(--text); font-weight: 650; font-size: 16px; margin-right: auto; }
-.logo { width: 26px; height: 26px; border-radius: 7px; background: var(--accent); display: grid; place-items: center; flex: none; }
-.logo svg { width: 16px; height: 16px; stroke: var(--accent-text); fill: none; stroke-width: 2.2; stroke-linecap: round; }
+.brand { display: flex; align-items: center; text-decoration: none; margin-right: auto; min-width: 0; padding: 2px 0; }
+.wordmark { display: block; width: 196px; max-width: 100%; height: auto; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .wordmark { filter: brightness(0) invert(1); } }
+:root[data-theme="dark"] .wordmark { filter: brightness(0) invert(1); }  /* the reversed (white) logo on dark */
+.app-name { padding: 0 16px 10px; font: 700 12px/1.3 var(--head); letter-spacing: 0.1em; text-transform: uppercase; color: var(--navy); display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: baseline; white-space: nowrap; }
+.app-name span { color: var(--muted); letter-spacing: 0; font: 400 12px/1.3 var(--font); text-transform: none; }
+.logo { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; flex: none; overflow: hidden; }
+.logo img { width: 100%; height: 100%; display: block; border-radius: 50%; }
 .icon-btn { border: 0; background: none; color: var(--muted); width: 34px; height: 34px; border-radius: 9px; display: inline-grid; place-items: center; }
 .icon-btn:hover { background: var(--hover); color: var(--text); }
 .side-nav { display: grid; gap: 2px; padding: 4px 8px 10px; }
 .side-link { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; border: 0; background: none; color: var(--text); text-decoration: none; font-size: 14.5px; text-align: left; }
 .side-link:hover, .side-link.on { background: var(--hover); }
+.side-link.on { color: var(--navy); font-weight: 600; box-shadow: inset 3px 0 0 var(--sky); }
 .chats { flex: 1; overflow-y: auto; padding: 0 8px 12px; }
 .group-label { font-size: 12px; color: var(--faint); font-weight: 600; padding: 14px 10px 4px; }
 .chat-item { position: relative; display: flex; align-items: center; border-radius: 9px; }
@@ -97,7 +109,7 @@ progress { width: 100%; height: 6px; accent-color: var(--accent); }
 .msg-ai { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 12px; }
 .msg-ai .logo { width: 28px; height: 28px; border-radius: 50%; margin-top: 1px; }
 .msg-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; font-size: 13px; color: var(--muted); margin-bottom: 4px; }
-.msg-head b { color: var(--text); font-weight: 650; }
+.msg-head b { color: var(--navy); font: 700 14px var(--head); letter-spacing: 0.01em; }
 .tag { font-size: 11.5px; padding: 1px 8px; border-radius: 99px; background: var(--sunken); color: var(--muted); white-space: nowrap; }
 .tag.sql { background: var(--accent-soft); color: var(--accent); }
 .tag.stopped { background: var(--warn-soft); color: var(--warn); }
@@ -164,7 +176,7 @@ progress { width: 100%; height: 6px; accent-color: var(--accent); }
 dialog.dlg { border: 1px solid var(--border); border-radius: 16px; background: var(--surface); color: var(--text); padding: 0; width: min(560px, calc(100vw - 32px)); box-shadow: var(--shadow); }
 dialog.dlg::backdrop { background: rgba(0, 0, 0, .35); }
 .dlg form { display: grid; gap: 12px; padding: 18px; }
-.dlg h2 { margin: 0; font-size: 18px; }
+.dlg h2 { margin: 0; font: 700 19px/1.3 var(--head); color: var(--navy); }
 .doclist { max-height: 44vh; overflow: auto; border: 1px solid var(--border); border-radius: 12px; }
 .doclist label { display: flex; gap: 10px; align-items: flex-start; padding: 8px 12px; border-bottom: 1px solid var(--border); cursor: pointer; font-size: 14px; }
 .doclist label:last-child { border-bottom: 0; }
@@ -175,7 +187,7 @@ dialog.dlg::backdrop { background: rgba(0, 0, 0, .35); }
 .notes { display: grid; gap: 14px; }
 .note { border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px 16px; background: var(--surface); display: grid; gap: 8px; min-width: 0; }
 .note-head { display: flex; gap: 8px; align-items: flex-start; }
-.note-head h2 { flex: 1; min-width: 0; font-size: 17px; overflow-wrap: anywhere; padding-top: 4px; }
+.note-head h2 { flex: 1; min-width: 0; font: 700 18px/1.3 var(--head); color: var(--navy); overflow-wrap: anywhere; padding-top: 4px; }
 .note-acts { display: flex; flex: none; }
 .note-acts .icon-btn { width: 32px; height: 32px; }
 .note .about { font-size: 12.5px; color: var(--muted); }
@@ -184,9 +196,8 @@ dialog.dlg::backdrop { background: rgba(0, 0, 0, .35); }
 .add-note { border: 1px dashed var(--border); border-radius: var(--radius); padding: 14px 16px; display: grid; gap: 8px; }
 
 .empty { flex: 1; display: grid; place-content: center; text-align: center; gap: 14px; padding: 24px 16px; }
-.empty .logo { width: 48px; height: 48px; border-radius: 14px; margin: 0 auto; }
-.empty .logo svg { width: 26px; height: 26px; }
-.empty h1 { margin: 0; font-size: 26px; font-weight: 650; text-wrap: balance; }
+.empty .logo { width: 56px; height: 56px; margin: 0 auto; }
+.empty h1 { margin: 0; font: 700 28px/1.2 var(--head); color: var(--navy); text-wrap: balance; }
 .empty p { margin: 0; }
 .suggest { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; max-width: 640px; margin: 6px auto 0; }
 .suggest button { border: 1px solid var(--border); background: var(--surface); border-radius: 12px; padding: 9px 13px; font-size: 13.5px; text-align: left; color: var(--muted); max-width: 300px; }
@@ -225,7 +236,7 @@ dialog.dlg::backdrop { background: rgba(0, 0, 0, .35); }
 .composer textarea { border: 0; outline: 0; background: transparent; resize: none; padding: 6px 2px; min-height: 28px; max-height: 220px; font-size: 15.5px; line-height: 1.5; width: 100%; }
 .c-bottom { display: flex; align-items: center; gap: 4px; }
 .c-hint { font-size: 12px; color: var(--faint); margin-right: auto; padding-left: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.send { width: 36px; height: 36px; border-radius: 50%; border: 0; background: var(--accent); color: var(--accent-text); display: grid; place-items: center; flex: none; }
+.send { width: 36px; height: 36px; border-radius: 50%; border: 0; background: var(--sky); color: var(--sky-text); display: grid; place-items: center; flex: none; }
 .send:disabled { opacity: .35; cursor: default; }
 .send.stop { background: var(--text); color: var(--bg); }
 .fine { text-align: center; font-size: 12px; color: var(--faint); }
@@ -244,8 +255,8 @@ dialog.dlg::backdrop { background: rgba(0, 0, 0, .35); }
 /* knowledge pages */
 .page { flex: 1; overflow-y: auto; padding: 8px 16px 40px; }
 .page-inner { max-width: 960px; margin: 0 auto; display: grid; gap: 20px; }
-.page h1 { margin: 0; font-size: 26px; font-weight: 650; }
-.page h2 { margin: 0; font-size: 16px; }
+.page h1 { margin: 0; font: 700 28px/1.2 var(--head); color: var(--navy); }
+.page h2 { margin: 0; font: 700 16.5px/1.3 var(--head); color: var(--navy); }
 .page p { margin: 4px 0 0; }
 .back { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); text-decoration: none; font-size: 14px; justify-self: start; }
 .back:hover { color: var(--text); }
@@ -262,7 +273,7 @@ dialog.dlg::backdrop { background: rgba(0, 0, 0, .35); }
 .kb-card { border: 1px solid var(--border); border-radius: var(--radius); padding: 14px; display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 4px 12px; text-decoration: none; color: var(--text); background: var(--surface); align-content: start; }
 .kb-card:hover { border-color: var(--accent); }
 .kb-card .ic { grid-row: span 3; width: 40px; height: 40px; border-radius: 11px; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; }
-.kb-card b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kb-card b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 15.5px/1.35 var(--head); color: var(--navy); }
 .kb-card .acts { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
 .badge { font-size: 11.5px; padding: 1px 8px; border-radius: 99px; background: var(--warn-soft); color: var(--warn); justify-self: start; margin-top: 4px; }
 .cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
@@ -301,9 +312,10 @@ details > summary { cursor: pointer; }
 <div class="app" id="app">
   <aside class="sidebar" id="sidebar" aria-label="Chats and knowledge">
     <div class="side-top">
-      <a class="brand" href="#/" data-new-chat><span class="logo" data-logo></span>Local RAG</a>
+      <a class="brand" href="#/" data-new-chat title="New chat"><img class="wordmark" src="/brand/wordmark.png" width="196" height="28" alt="Bigelow Laboratory for Ocean Sciences"></a>
       <button class="icon-btn" id="collapseBtn" title="Hide sidebar" aria-label="Hide sidebar" data-icon="sidebar"></button>
     </div>
+    <div class="app-name">Local RAG<span>on your computer</span></div>
     <nav class="side-nav">
       <a class="side-link" href="#/" data-new-chat><span data-icon="plus"></span>New chat</a>
       <a class="side-link" href="#/knowledge" id="kbLink"><span data-icon="db"></span>Knowledge</a>
@@ -358,9 +370,8 @@ const P = {
   download: '<path d="M12 4.5v11M7.5 11l4.5 4.5 4.5-4.5M5 19.5h14"/>',
 };
 const icon = (n) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${P[n] || ""}</svg>`;
-const logo = () => `<svg viewBox="0 0 24 24" aria-hidden="true">${P.logo}</svg>`;
+const logo = () => '<img src="/brand/badge.png" alt="">';  // Bigelow Laboratory's round badge
 document.querySelectorAll("[data-icon]").forEach((el) => el.insertAdjacentHTML("afterbegin", icon(el.dataset.icon)));
-document.querySelectorAll("[data-logo]").forEach((el) => (el.innerHTML = logo()));
 
 // ---------- theme ----------
 function applyTheme() {
@@ -618,7 +629,7 @@ function markdown(text) {
 // to four groups) or a bar chart (one category column and a number column, up to 30 rows). Anything else stays
 // a table. One y-axis only: a series on a much smaller scale is left to the table, with a note saying so.
 const SERIES = ["var(--s1)", "var(--s2)", "var(--s3)", "var(--s4)"];
-const EXPORT = { s: ["#2a78d6", "#eb6834", "#1baf7a", "#eda100"], grid: "#e8ecee", axis: "#c9d0d5", text: "#182026", muted: "#5c6873", surface: "#ffffff" };
+const EXPORT = { s: ["#1d95d3", "#eb6834", "#1baf7a", "#eda100"], grid: "#e6edf3", axis: "#c3d0dc", text: "#111a24", muted: "#55626f", surface: "#ffffff" };
 const SCREEN = { s: SERIES, grid: "var(--grid)", axis: "var(--axis)", text: "var(--text)", muted: "var(--muted)", surface: "var(--surface)" };
 const CHARTS = {};
 const short = (s, n) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
@@ -680,7 +691,7 @@ function niceTicks(lo, hi, n) {
 }
 function xTicks(lo, hi, date) {
   if (!date) {
-    const span = hi - lo || 1, step = [1, 2, 5, 10, 20, 25, 50, 100, 250, 500, 1000].find((s) => span / s <= 8) || Math.ceil(span / 8);
+    const most = innerWidth < 600 ? 5 : 8, span = hi - lo || 1, step = [1, 2, 5, 10, 20, 25, 50, 100, 250, 500, 1000].find((s) => span / s <= most) || Math.ceil(span / most);
     const out = [];
     for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) out.push(v);
     return out.length ? out : [lo];
@@ -714,13 +725,15 @@ function legend(spec, C, W) {
 }
 function chartSVG(spec, id, paint) {
   const C = paint === "export" ? EXPORT : SCREEN, exp = paint === "export";
-  const body = spec.type === "line" ? lineChart(spec, C, id, exp) : barChart(spec, C, id, exp);
+  // drawn at about the width it will show at, so its text stays readable on a phone; exports are always 680 wide
+  const width = exp ? 680 : Math.round(Math.max(340, Math.min(680, (document.querySelector(".thread-inner, .notes")?.clientWidth || innerWidth) - 60)));
+  const body = spec.type === "line" ? lineChart(spec, C, id, exp, width) : barChart(spec, C, id, exp, width);
   const [W, H, inner, label] = body;
   const attrs = exp ? `xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" font-family="system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="11.5"` : `font-size="11.5"`;
   return `<svg viewBox="0 0 ${W} ${H}" ${attrs} role="img" aria-label="${esc(label)}" data-chart="${esc(id)}" tabindex="0">${exp ? `<rect width="${W}" height="${H}" fill="${C.surface}"/>` : ""}${inner}</svg>`;
 }
-function lineChart(spec, C, id, exp) {
-  const W = 680, H = 280, series = spec.series, all = series.flatMap((s) => s.points);
+function lineChart(spec, C, id, exp, W) {
+  const H = W < 500 ? 240 : 280, series = spec.series, all = series.flatMap((s) => s.points);
   let xmin = Math.min(...all.map((p) => p[0])), xmax = Math.max(...all.map((p) => p[0]));
   if (xmin === xmax) { xmin -= 1; xmax += 1; }
   let ymin = Math.min(...all.map((p) => p[1])), ymax = Math.max(...all.map((p) => p[1]));
@@ -753,9 +766,9 @@ function lineChart(spec, C, id, exp) {
   const label = `Line chart of ${listNames(series.map((s) => s.name))} by ${spec.xName}, ${all.length} points. The table shows every value.`;
   return [W, H, g, label];
 }
-function barChart(spec, C, id, exp) {
-  const s = spec.series[0], pts = s.points, row = 28, top = 6, bottom = 24, W = 680;
-  const labelW = Math.min(210, Math.max(...pts.map((p) => short(p[2], 30).length)) * 6.6 + 14);
+function barChart(spec, C, id, exp, W) {
+  const s = spec.series[0], pts = s.points, row = 28, top = 6, bottom = 24;
+  const labelW = Math.min(W < 500 ? 130 : 210, Math.max(...pts.map((p) => short(p[2], 30).length)) * 6.6 + 14);
   const vals = pts.map((p) => p[1]), valW = Math.max(...vals.map((v) => compact(v).length)) * 6.8 + 14;
   const xt = niceTicks(Math.min(0, ...vals), Math.max(0, ...vals), 4), t0 = xt[0], t1 = xt[xt.length - 1];
   const X = (v) => labelW + ((v - t0) / (t1 - t0)) * (W - labelW - valW), H = top + pts.length * row + bottom, base = X(0);
@@ -767,7 +780,7 @@ function barChart(spec, C, id, exp) {
       ? `M${base},${y}H${end - r}Q${end},${y} ${end},${y + r}V${y + h - r}Q${end},${y + h} ${end - r},${y + h}H${base}Z`
       : `M${base},${y}H${end + r}Q${end},${y} ${end},${y + r}V${y + h - r}Q${end},${y + h} ${end + r},${y + h}H${base}Z`;
     g += `<path d="${d}" style="fill:${C.s[0]}" data-bar="${i}"/>`;
-    g += T(labelW - 8, y + 12, short(p[2], 30), C.text, "end");
+    g += T(labelW - 8, y + 12, short(p[2], W < 500 ? 18 : 30), C.text, "end");
     g += T(end + (p[1] >= 0 ? 6 : -6), y + 12, compact(p[1]), C.muted, p[1] >= 0 ? "start" : "end");
   });
   if (!exp) {

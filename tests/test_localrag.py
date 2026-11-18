@@ -637,7 +637,7 @@ def test_notebooks_keep_answers_and_export_markdown_and_word(home):
     path = home / name
     path.write_bytes(body)
     with zipfile.ZipFile(path) as z:
-        assert "word/media/image1.png" in z.namelist()
+        assert {"word/media/image1.png", "word/media/image2.png"} <= set(z.namelist())  # the Bigelow wordmark, the chart
         xml = z.read("word/document.xml").decode()
     assert "Heading1" in xml and 'w:numId w:val="2"' in xml and "<w:tbl>" in xml
     pieces, _ = readers.read(path, 100)
@@ -689,5 +689,9 @@ def test_api_tool_and_notebook_routes(home, monkeypatch):
         assert r.headers["Content-Disposition"].endswith("Notes.docx") and r.read()[:2] == b"PK"
         status = json.load(call("/api/status"))
         assert "state" in status["ollama"]
+        logo = urllib.request.urlopen(base + "/brand/wordmark.png")  # logos load without the page's key
+        assert logo.headers["Content-Type"] == "image/png" and logo.read()[:4] == b"\x89PNG"
+        with pytest.raises(urllib.error.HTTPError):
+            urllib.request.urlopen(base + "/brand/missing.png")
     finally:
         httpd.shutdown()
