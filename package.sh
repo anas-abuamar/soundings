@@ -27,7 +27,8 @@ fi
 STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE"' EXIT
 rsync -a --exclude .git --exclude .venv --exclude .uv --exclude .ollama --exclude collections --exclude build \
-      --exclude __pycache__ --exclude .pytest_cache --exclude .DS_Store "$HERE/" "$STAGE/$NAME/"
+      --exclude __pycache__ --exclude .pytest_cache --exclude .DS_Store --exclude docs/screenshots \
+      "$HERE/" "$STAGE/$NAME/"
 if [ $LAB = 1 ]; then
   mkdir -p "$STAGE/$NAME/collections"
   cp -Rp "$PACK" "$STAGE/$NAME/collections/"   # -p keeps file times, so nothing looks changed after unzipping

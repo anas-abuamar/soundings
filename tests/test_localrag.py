@@ -695,3 +695,145 @@ def test_api_tool_and_notebook_routes(home, monkeypatch):
             urllib.request.urlopen(base + "/brand/missing.png")
     finally:
         httpd.shutdown()
+
+
+# -- Connect: two series lined up by year ----------------------------------------------------------------------
+@pytest.fixture
+def series_collection(home, tmp_path):
+    """A small ocean-accounts-style database: bottom temperature leads lobster landings by three years."""
+    import math as m
+    d = tmp_path / "ocean"
+    d.mkdir()
+    temp = {y: 6 + 0.01 * (y - 1980) + 0.6 * m.sin(y * 1.7) for y in range(1980, 2020)}
+    obs = [("V07/gom/bottom_temp_annual", str(y), y, v) for y, v in temp.items()]
+    obs += [("V07/zone-e/bottom_temp_annual", str(y), y, v + 0.5) for y, v in temp.items()]
+    obs += [("E03/lobster/ME/pounds", str(y + 3), y + 3, 20e6 + 5e6 * (v - 6)) for y, v in temp.items()]
+    obs += [("E03/lobster/knox/pounds", str(y + 3), y + 3, 2e6 + 4e5 * (v - 6) + 1e4 * m.cos(y)) for y, v in temp.items()]
+    obs += [("E03/lobster/ME/pounds", "1979", 1979, None)]  # not published: confidential
+    obs += [("V04/bbh/sst_monthly", f"{y}-{mo:02d}", y, 10 + mo * 0.5 + (y - 2000) * 0.1)
+            for y in range(2000, 2012) for mo in range(1, 13 if y < 2011 else 7)]  # 2011 has six months only
+    con = duckdb.connect(str(d / "ocean_accounts.duckdb"))
+    con.execute("CREATE TABLE datasets(dataset_id VARCHAR, title VARCHAR, domain VARCHAR)")
+    con.executemany("INSERT INTO datasets VALUES (?, ?, ?)", [
+        ("V07", "du Pontavice bias-corrected bottom temperature", "Environmental"),
+        ("E03", "DMR lobster landings by county", "Economic"), ("V04", "Boothbay Harbor sea temperature", "Environmental")])
+    con.execute("CREATE TABLE series(series_id VARCHAR, dataset_id VARCHAR, variable VARCHAR, unit VARCHAR, "
+                "frequency VARCHAR, geo_level VARCHAR, geo_name VARCHAR, sector_or_species VARCHAR, landmine_ids VARCHAR)")
+    con.executemany("INSERT INTO series VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", [
+        ("V07/gom/bottom_temp_annual", "V07", "bottom_temp_annual", "degC", "annual", "epu", "Gulf of Maine (EDAB EPU)",
+         "sea water temperature at sea floor", "L24"),
+        ("V07/zone-e/bottom_temp_annual", "V07", "bottom_temp_annual", "degC", "annual", "lobster_zone",
+         "Maine lobster zone E", "sea water temperature at sea floor", ""),
+        ("E03/lobster/ME/pounds", "E03", "pounds", "lb", "annual", "state", "Maine (TOTAL row)", "American lobster", "L01"),
+        ("E03/lobster/knox/pounds", "E03", "pounds", "lb", "annual", "county", "Knox", "American lobster", "L01"),
+        ("V04/bbh/sst_monthly", "V04", "sst_monthly", "degC", "monthly", "station", "Boothbay Harbor (DMR pier)",
+         "sea surface temperature", "")])
+    con.execute("CREATE TABLE observations(series_id VARCHAR, period VARCHAR, year INTEGER, value DOUBLE)")
+    con.executemany("INSERT INTO observations VALUES (?, ?, ?, ?)", obs)
+    con.execute("CREATE TABLE landmines(landmine_id VARCHAR, type VARCHAR, severity VARCHAR, what_happens VARCHAR, "
+                "how_to_handle VARCHAR, break_first_year DOUBLE, break_last_year DOUBLE)")
+    con.executemany("INSERT INTO landmines VALUES (?, ?, ?, ?, ?, ?, ?)", [
+        ("L01", "Structural break", "Critical", "Mandatory dealer reporting begins in 2004.", "Break the series.", 2002, 2004),
+        ("L24", "Source change", "Medium", "The product changes source in 2030.", "", 2030, 2030)])
+    con.close()
+    (d / "E03.md").write_text("DMR lobster landings by county: dealer reports, mandatory from 2004.")
+    c = Collection.create("ocean")
+    c.link(d)
+    c.update()
+    return c
+
+
+def test_connect_splits_questions_and_finds_series(series_collection):
+    from localrag import connect
+    from localrag.collection import Workspace
+    assert connect.split("How do Gulf of Maine bottom temperatures relate to Maine lobster landings?") == [
+        "Gulf of Maine bottom temperatures", "Maine lobster landings"]
+    assert connect.split("What is the relationship between Portland rainfall and beach closures since 2000?") == [
+        "Portland rainfall", "beach closures"]
+    assert connect.split("Effects of warming on lobster catch") == ["warming", "lobster catch"]
+    assert connect.split("Bottom temperature vs. lobster landings") == ["Bottom temperature", "lobster landings"]
+    assert connect.split("What are lobster landings?") is None
+    cat = connect.catalog(connect.find_tables(Workspace.open(["ocean"]).tables()))
+    best = lambda q: (cat.search(q) or [{"series_id": None}])[0]["series_id"]  # noqa: E731
+    assert best("Gulf of Maine bottom temperatures") == "V07/gom/bottom_temp_annual"
+    assert best("Maine lobster landings") == "E03/lobster/ME/pounds"
+    assert best("lobster catch") == "E03/lobster/ME/pounds"  # a synonym, and the whole state before a county
+    assert best("Knox County lobster landings") == "E03/lobster/knox/pounds"  # the place named comes first
+    assert best("sea surface temperature") == "V04/bbh/sst_monthly"
+    assert best("cod biomass") is None
+    assert cat.get("E03/lobster/ME/pounds")["label"] == "American lobster: pounds"
+
+
+def test_connect_figures_years_changes_and_delay():
+    from localrag import connect
+    import math as m
+    a = {y: m.sin(y * 1.7) + 0.3 * m.cos(y * 0.9) for y in range(1980, 2020)}
+    b = {y + 3: 2 * v + 1 for y, v in a.items()}
+    fig = connect.compare(a, b)
+    assert (fig["n"], fig["first"], fig["last"]) == (37, 1983, 2019)
+    assert fig["lag"]["years"] == 3 and fig["lag"]["r"] > 0.99 and abs(fig["r"]) < 0.9
+    text = " ".join(connect.figures_text(fig, "temperature", "landings"))
+    assert "landings is compared with temperature from 3 years earlier" in text
+    trend = connect.compare({y: y + (y % 2) for y in range(1990, 2020)}, {y: 2 * y + (y % 5 == 0) for y in range(1990, 2020)})
+    assert trend["r"] > 0.9 and abs(trend["r_changes"]) < 0.4
+    assert "long-term trends" in " ".join(connect.figures_text(trend, "a", "b"))
+    # math markup from the model is written plainly; dollar amounts are left alone
+    assert "".join(connect.plain(["So ", "$r", " = +0.75$ while value hit $", "540 million and $461 million."])) == \
+        "So r = +0.75 while value hit $540 million and $461 million."
+
+
+def test_auto_routes_relationship_questions_to_connect(series_collection, monkeypatch):
+    from localrag.collection import Workspace
+    seen = []
+
+    def chat(self, model, messages, **kw):
+        seen.append(messages)
+        return iter(["They move together, with a delay [1]."])
+    monkeypatch.setattr(Models, "chat", chat)
+    ws = Workspace.open(["ocean"])
+    events = list(ws.ask("How do Gulf of Maine bottom temperatures relate to Maine lobster landings?"))
+    assert [e["route"] for e in events if "route" in e] == ["connect"]
+    c = next(e["connect"] for e in events if "connect" in e)
+    assert (c["a"]["id"], c["b"]["id"]) == ("V07/gom/bottom_temp_annual", "E03/lobster/ME/pounds")
+    assert c["figures"]["n"] == 37 and c["figures"]["lag"]["years"] == 3
+    assert any(x.startswith("American lobster: pounds: L01") for x in c["cautions"])  # the 2004 break is in range
+    assert not any("L24" in x for x in c["cautions"])  # a break in 2030 is not
+    assert any("different areas" in x for x in c["cautions"])
+    assert "E03/lobster/knox/pounds" in [x["id"] for x in c["alternatives"][1]]
+    prompt = seen[-1][1]["content"]
+    assert "Series A: Sea water temperature at sea floor" in prompt and "Figures:" in prompt and "Cautions:" in prompt
+    # the app's "use another series": the ids chosen win over the words
+    events = list(ws.ask("same question", mode="connect",
+                         series=["V07/zone-e/bottom_temp_annual", "E03/lobster/knox/pounds"]))
+    c = next(e["connect"] for e in events if "connect" in e)
+    assert (c["a"]["id"], c["b"]["id"]) == ("V07/zone-e/bottom_temp_annual", "E03/lobster/knox/pounds")
+    # a monthly series becomes one mean per year, from years with at least 11 months
+    events = list(ws.ask("How does sea surface temperature relate to lobster landings?"))
+    c = next(e["connect"] for e in events if "connect" in e)
+    assert c["a"]["first"] == 2000 and c["a"]["last"] == 2010 and c["a"]["how"].startswith("mean of monthly values")
+    assert c["a"]["points"][0] == [2000, pytest.approx(10 + 6.5 * 0.5)]
+    # a question with a cue but no two things in it is answered from the files, without a note
+    events = list(ws.ask("What affects dealer reports?"))
+    assert [e["route"] for e in events if "route" in e] == ["documents"] and not any("note" in e for e in events)
+    # Connect mode says plainly what it could not find
+    events = list(ws.ask("How does cod biomass relate to lobster landings?", mode="connect"))
+    assert "no series in the database matches “cod biomass”" in "".join(e.get("text", "") for e in events)
+
+
+def test_connect_answers_export_to_markdown_and_word(series_collection, home, monkeypatch):
+    from localrag.collection import Workspace
+    from localrag.notebooks import NotebookStore
+    monkeypatch.setattr(Models, "chat", lambda self, model, messages, **kw: iter(["A delayed match [1]."]))
+    events = list(Workspace.open(["ocean"]).ask("Bottom temperature vs lobster landings"))
+    meta = {"route": "connect", "connect": next(e["connect"] for e in events if "connect" in e), "collections": ["ocean"]}
+    nbs = NotebookStore()
+    nb = nbs.create("Temperature and lobster")
+    nbs.add(nb, "answer", "Bottom temperature vs lobster landings", "A delayed match [1].", meta)
+    md = nbs.export(nb, "md")[2].decode()
+    assert "**Series compared**" in md and "| Delay | 3 years, r +1.00" in md and "| 1983 |" in md
+    assert "two series lined up by year" in md
+    name, _, body = nbs.export(nb, "docx")
+    path = home / name
+    path.write_bytes(body)
+    text = " ".join(p.text for p in readers.read(path, 100)[0])
+    assert "Series compared" in text and "Values by year" in text and "Mandatory dealer reporting" in text

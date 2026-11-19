@@ -6,8 +6,33 @@ each person builds their own private search index from their own files, in a few
 
 It works like a small co-scientist: ask across several collections at once (your papers *and* the lab's
 database), get number answers as a SQL query with a chart, summarize or compare papers, and keep the answers
-worth keeping, with their sources, in a notebook you can export to Word. The lab download also comes with the
-**Maine Ocean Accounts** database ready to ask, and sets up the model runner (Ollama) by itself.
+worth keeping, with their sources, in a notebook you can export to Word. Questions that link two fields ("how do
+bottom temperatures relate to lobster landings?") line up the two series by year and test how they move together.
+The lab download also comes with the **Maine Ocean Accounts** database ready to ask, and sets up the model runner
+(Ollama) by itself.
+
+![The start screen: starter questions for the Maine Ocean Accounts, and the answer modes above the message box](docs/screenshots/start.png)
+
+**Across fields, with Connect.** The two series one above the other on a shared year axis (the shaded years are
+the ones both have), how closely they move together, the database's own cautions for both, and an explanation
+that cites the dataset documents.
+
+![A Connect answer: Gulf of Maine bottom temperature and Maine lobster landings, 1964 to 2020](docs/screenshots/connect.png)
+
+**Numbers, with SQL.** A how-much or trend question becomes one read-only SQL query; the result is charted, and
+the query is shown so it can be checked.
+
+![A SQL answer: the value of Maine lobster landings, 2010 to 2020, as a chart with its query](docs/screenshots/tables.png)
+
+**Documents, with citations.** Each statement cites the passages it comes from; click a number to read it.
+
+![A documents answer with numbered citations](docs/screenshots/documents.png)
+
+**Light and dark**, following the computer's setting.
+
+![The start screen in dark mode](docs/screenshots/dark.png)
+
+How it works:
 
 ```
  your files ──► split into short passages ──► each passage becomes a vector ──► index (one file per collection)
@@ -18,7 +43,7 @@ worth keeping, with their sources, in a notebook you can export to Word. The lab
                                                                      ──► the query, its result, and the answer
 ```
 
-Version 0.3.2 (November 2026). Mac, Windows and Linux.
+Version 0.4.0 (November 2026). Mac, Windows and Linux.
 
 "RAG" means retrieval-augmented generation: the model looks your passages up before it answers, instead of
 answering from memory. Nothing is trained or fine-tuned. Adding a file only adds it to the search index, so a
@@ -55,6 +80,17 @@ Then ask. A new chat starts on **Maine Ocean Accounts**, already indexed: try on
   collection it came from. Click a citation number to read the passage.
 - **Numbers** ("lobster value by year since 2010") are answered with a SQL query over the tables, shown with its
   result as a **chart** or a **table**.
+- **Questions across fields** ("How do Gulf of Maine bottom temperatures relate to Maine lobster landings?",
+  "Is the NAO linked to Gulf of Maine heatwaves?") are answered by **Connect**. It finds the two series in the
+  database, turns each into one value per year, lines them up and works out how closely they move together: the
+  yearly values, the year-to-year changes (which take out a trend both share), and with one shifted by up to ten
+  years (a delayed response). The two series are drawn one above the other, each on its own scale, with the
+  figures, the database's own cautions for both (breaks, suppression, definitions) and an explanation that cites
+  the dataset documents. The arithmetic is done by the app, not the model, so the figures can be trusted; whether
+  one thing drives the other is for you to judge. **Use another series…** swaps either side for a runner-up
+  (another place, source or measure). Auto uses Connect for questions such as "how does X relate to Y", "X vs Y"
+  or "the effect of X on Y"; pick **Connect** above the message box to always use it. It needs a database laid
+  out as a `series` table and an `observations` table (series id, year, value), as the Maine Ocean Accounts is.
 - **Tools** (next to the paperclip) **summarizes** a paper, puts several in **a table** of aims, data, methods,
   findings and limits, or **compares** them.
 - **Keep what matters:** the bookmark under an answer saves it, with its sources, query and chart, to a
@@ -314,6 +350,7 @@ for event in c.ask("..."):            # what the app streams: stage, route, sour
 | tables | `localrag/sql.py` | at index time, describes every table (columns, types, ranges, short value lists); at question time, picks tables, writes and checks the SQL, runs it in the sandbox |
 | chats | `localrag/chats.py`, `Workspace.condense` | saves each chat; rewrites a follow-up into a standalone question before searching |
 | paper tools | `localrag/papers.py` | picks a paper's passages (opening, then closest to aim, data, methods, findings, limits), asks for a summary or for JSON of five fields, builds the table, compares |
+| connect | `localrag/connect.py` | splits "how does X relate to Y", finds each in the series catalog (keyword search with synonyms, the place named or the whole state first), makes one value per year, and computes r for the yearly values, the year-to-year changes and shifts of up to ten years; cautions from the database's landmines |
 | notebooks | `localrag/notebooks.py`, `localrag/docx.py` | saved answers and notes; Markdown export, and a Word writer that needs no extra package |
 | Ollama | `localrag/runtime.py` | finds or starts Ollama, or downloads the pinned official build (0.40.13) into `.ollama/` and checks its SHA-256 |
 | app | `localrag/app.py`, `localrag/web/index.html` | a small local web server and one page, no outside libraries: chats in a sidebar, a message box with the collection picker and answer mode, a Knowledge page for files and indexes. Stop cuts the connection to Ollama, so the model stops working on an answer nobody will read |

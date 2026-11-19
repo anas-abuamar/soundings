@@ -186,6 +186,8 @@ def _about(note):
         bits.append("SQL query")
     elif m.get("route") == "tool":
         bits.append("paper tool")
+    elif m.get("route") == "connect":
+        bits.append("two series lined up by year")
     if m.get("created"):
         bits.append(_date(m["created"]))
     return " · ".join(bits)
@@ -198,6 +200,30 @@ def _result_rows(sql):
     numeric = [k for k in range(len(sql["columns"]))
                if any(r[k] is not None for r in raw) and all(r[k] is None or isinstance(r[k], (int, float)) for r in raw)]
     return rows, numeric, len(sql["rows"]) > EXPORT_ROWS or bool(sql.get("more"))
+
+
+def _signed(r):
+    return "–" if r is None else f"{r:+.2f}".replace("-", "−")
+
+
+def _connect(c):
+    """(series lines, figure rows, data rows) for a Connect answer."""
+    f = c["figures"]
+    def about(x):
+        span = f"{x['first']}–{x['last']}" if x.get("first") is not None else ""
+        bits = [x["place"], x["unit"], span, (x["dataset"] + " " + x["dataset_title"]).strip(), x["domain"], x["how"]]
+        return ", ".join(v for v in bits if v)
+    series = [f"{tag}: {x['label']} ({about(x)})" for tag, x in (("A", c["a"]), ("B", c["b"]))]
+    lag = f.get("lag")
+    figures = [["Years in common", f"{f['first']}–{f['last']} ({f['n']} years)"],
+               ["Yearly values, r", _signed(f.get("r"))],
+               ["Year-to-year changes, r", _signed(f.get("r_changes"))],
+               ["Delay", "none" if not lag else f"{abs(lag['years'])} years, r {_signed(lag['r'])} "
+                                                f"({(c['b'] if lag['years'] > 0 else c['a'])['label']} after "
+                                                f"{(c['a'] if lag['years'] > 0 else c['b'])['label']})"]]
+    a, b = dict(map(tuple, c["a"]["points"])), dict(map(tuple, c["b"]["points"]))
+    data = [[str(y), sqlmode.show_value(a[y]), sqlmode.show_value(b[y])] for y in sorted(set(a) & set(b))]
+    return series, figures, data
 
 
 def _source_line(s):
@@ -231,6 +257,17 @@ def to_markdown(nb, images):
         if note["id"] in images:
             b64 = base64.b64encode(images[note["id"]]).decode()
             out += [f"![Chart](data:image/png;base64,{b64})", ""]
+        if m.get("connect"):
+            c = m["connect"]
+            series, figures, data = _connect(c)
+            out += ["**Series compared**", ""] + [f"- {x}" for x in series] + [""]
+            out += ["| Figure | Value |", "| --- | --- |"] + [f"| {k} | {v} |" for k, v in figures] + [""]
+            if c.get("summary"):
+                out += [f"- {t}" for t in c["summary"]] + [""]
+            if c.get("cautions"):
+                out += ["**Cautions**", ""] + [f"- {t}" for t in c["cautions"]] + [""]
+            out += [f"| Year | {c['a']['label']} | {c['b']['label']} |", "| --- | ---: | ---: |"]
+            out += [f"| {' | '.join(r)} |" for r in data] + [""]
         if m.get("sources"):
             out += ["**Sources**", ""] + [f"- {_source_line(s)}" for s in m["sources"]] + [""]
     return "\n".join(out).rstrip() + "\n"
@@ -251,7 +288,23 @@ def to_docx(nb, images):
             doc.note(f"Searched for: {m['searched']}")
         doc.markdown(note["content"], base_level=2)
         if note["id"] in images:
-            doc.image(images[note["id"]], "Chart of the query result")
+            doc.image(images[note["id"]], "The two series by year; shaded: the years both have values"
+                      if m.get("connect") else "Chart of the query result")
+        if m.get("connect"):
+            c = m["connect"]
+            series, figures, data = _connect(c)
+            doc.heading("Series compared", 3)
+            for x in series:
+                doc.list_item(x)
+            doc.table([["Figure", "Value"]] + figures)
+            for t in c.get("summary") or []:
+                doc.note(t)
+            if c.get("cautions"):
+                doc.heading("Cautions", 3)
+                for t in c["cautions"]:
+                    doc.list_item(t)
+            doc.heading("Values by year", 3)
+            doc.table([["Year", c["a"]["label"], c["b"]["label"]]] + data, numeric=[1, 2])
         if m.get("sql", {}).get("columns"):
             sql = m["sql"]
             rows, numeric, more = _result_rows(sql)

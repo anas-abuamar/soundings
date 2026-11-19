@@ -267,7 +267,8 @@ class Handler(BaseHTTPRequestHandler):
         model = ws.chat_model(data.get("model") or None)
         history = store.history(chat_id)
         store.add(chat_id, "user", question, {"collections": names})
-        events = ws.ask(question, model=model, mode=mode, history=history)
+        series = [str(x) for x in (data.get("series") or [])][:2] or None
+        events = ws.ask(question, model=model, mode=mode, history=history, series=series)
         self.stream(store, chat_id, events, {"collections": names, "mode": mode, "model": model})
 
     def tool(self, store, chat_id, data):
@@ -302,7 +303,8 @@ class Handler(BaseHTTPRequestHandler):
                 elif "note" in event:
                     meta.setdefault("notes", []).append(event["note"])
                 else:
-                    meta.update({k: v for k, v in event.items() if k in ("route", "sources", "tables", "searched")})
+                    meta.update({k: v for k, v in event.items()
+                                 if k in ("route", "sources", "tables", "searched", "connect")})
                 line(event)
         except (BrokenPipeError, ConnectionResetError):
             stopped = True
@@ -334,7 +336,7 @@ class Handler(BaseHTTPRequestHandler):
             if data.get("chat_id"):
                 question, answer = ChatStore().answer(data["chat_id"], int(data["message_id"]))
                 meta = {k: answer["meta"][k] for k in ("collections", "model", "route", "sources", "sql", "searched",
-                                                        "tool", "notes") if answer["meta"].get(k)}
+                                                        "tool", "notes", "connect") if answer["meta"].get(k)}
                 meta.update(question=question, created=answer["created"], chat_id=data["chat_id"])
                 note = nbs.add(notebook_id, "answer", data.get("title") or question, answer["content"], meta)
             else:

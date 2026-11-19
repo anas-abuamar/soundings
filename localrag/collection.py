@@ -22,6 +22,7 @@ from pathlib import Path
 import numpy as np
 
 from . import readers
+from . import connect
 from . import sql as sqlmode
 from .models import ModelError, Models, document_text, is_embed_model, query_text, recommended_chat_model
 
@@ -691,10 +692,11 @@ class Workspace:
         out = out.splitlines()[0].strip().strip('"').strip() if out else ""
         return out if 3 <= len(out) <= 400 else question
 
-    def ask(self, question, model=None, k=None, mode="auto", history=None):
+    def ask(self, question, model=None, k=None, mode="auto", history=None, series=None):
         """Answer a question, yielding events as it goes (the app streams them; answer() joins them):
             {"stage": ...}                       what is happening now
-            {"route": "documents" | "tables"}    where the answer will come from
+            {"route": "documents" | "tables" | "connect"}    where the answer will come from
+            {"connect": {...}}                   the two series, their figures and cautions (connect.py)
             {"sources": [...]}                   the passages given to the model (documents)
             {"tables": [...]}                    the tables shown to the model (tables)
             {"sql": ..., "columns", "rows", "more"} or {"sql": ..., "error": ...}   the query and its result
@@ -702,11 +704,13 @@ class Workspace:
             {"text": ...}                        a piece of the answer
         mode "auto" uses SQL for how-much / how-many / trend questions when search finds table passages (or, for a
         total, an average or a trend over years, whenever there are tables), and documents otherwise; "documents"
-        and "tables" force one route. If the tables cannot answer, auto falls back to the passages.
+        and "tables" force one route. If the tables cannot answer, auto falls back to the passages. "connect" (and
+        auto, for a question that asks how two things relate, when there is a database of series) lines up two
+        series by year and compares them; series=[id, id] picks them instead of the question's words.
         history: earlier (question, answer) pairs of the same chat. A follow-up is first rewritten into a standalone
         question, which is announced as {"searched": ...} and used for search, SQL and the answer."""
-        if mode not in ("auto", "documents", "tables"):
-            raise CollectionError("mode must be auto, documents or tables.")
+        if mode not in ("auto", "documents", "tables", "connect"):
+            raise CollectionError("mode must be auto, documents, tables or connect.")
         chat = self.chat_model(model)
         tables = self.tables()
         if mode == "tables" and not tables:
@@ -718,6 +722,17 @@ class Workspace:
             if standalone.strip().lower() != question.strip().lower():
                 question = standalone
                 yield {"searched": question}
+        if mode == "connect" or series or (mode == "auto" and tables and connect.wants(question)):
+            sure = mode == "connect" or bool(series)
+            answered, why = yield from connect.ask(self, question, chat, pinned=series, sure=sure)
+            if answered:
+                return
+            if sure:
+                yield {"text": f"I could not connect these: {why}. Name the two measures, for example \"How do Gulf "
+                               f"of Maine bottom temperatures relate to Maine lobster landings?\""}
+                return
+            if why:
+                yield {"note": f"Could not line up two series ({why}), so this answer comes from the files."}
         yield {"stage": "Searching your files"}
         hits = [] if mode == "tables" else self.search(question, k)
         table_files = {t["path"] for t in tables}

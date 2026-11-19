@@ -158,6 +158,23 @@ progress { width: 100%; height: 6px; accent-color: var(--accent); }
 .result th { position: sticky; top: 0; background: var(--surface); font-weight: 600; }
 .result td.num, .result th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .rowcount { font-size: 12px; color: var(--muted); padding: 6px 12px; }
+/* Connect: two series lined up by year */
+.cser { display: flex; gap: 10px; align-items: flex-start; padding: 8px 12px; border-top: 1px solid var(--border); }
+.cser .key { width: 14px; height: 3px; border-radius: 2px; margin-top: 9px; flex: none; }
+.cser .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.cser b { font-weight: 600; overflow-wrap: anywhere; }
+.cser .sub { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.cser select { max-width: 40%; font-size: 12.5px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); padding: 4px 6px; }
+.tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px 16px; padding: 10px 12px; border-top: 1px solid var(--border); }
+.tile { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.tile .tl { font-size: 11.5px; color: var(--muted); }
+.tile b { font: 650 18px/1.25 var(--head); color: var(--text); font-variant-numeric: tabular-nums; }
+.tile .ts { font-size: 11.5px; color: var(--muted); }
+.cnotes { border-top: 1px solid var(--border); padding: 6px 12px 8px; font-size: 13px; }
+.cnotes summary { cursor: pointer; color: var(--muted); font-size: 12.5px; padding: 2px 0; }
+.cnotes ul { margin: 4px 0 2px; padding-left: 18px; }
+.cnotes li { margin: 3px 0; }
+@media (max-width: 600px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cser { flex-wrap: wrap; } .cser select { max-width: 100%; width: 100%; } }
 .sources { margin-top: 12px; display: grid; gap: 8px; }
 .src-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .src-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; border: 1px solid var(--border); background: var(--surface); border-radius: 99px; padding: 3px 10px 3px 4px; font-size: 12.5px; color: var(--muted); }
@@ -171,6 +188,7 @@ progress { width: 100%; height: 6px; accent-color: var(--accent); }
 .msg-ai:hover .msg-acts, .msg-acts:focus-within { opacity: 1; }
 .msg-acts .icon-btn { width: 30px; height: 30px; }
 .tag.tool { background: var(--ok-soft); color: var(--ok); }
+.tag.connect { background: var(--warn-soft); color: var(--warn); }
 .toast { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 9px 16px; border-radius: 10px; font-size: 13.5px; z-index: 70; box-shadow: var(--shadow); max-width: calc(100vw - 32px); }
 .toast a { color: inherit; font-weight: 650; }
 dialog.dlg { border: 1px solid var(--border); border-radius: 16px; background: var(--surface); color: var(--text); padding: 0; width: min(560px, calc(100vw - 32px)); box-shadow: var(--shadow); }
@@ -743,7 +761,7 @@ function chartSVG(spec, id, paint) {
   const C = paint === "export" ? EXPORT : SCREEN, exp = paint === "export";
   // drawn at about the width it will show at, so its text stays readable on a phone; exports are always 680 wide
   const width = exp ? 680 : Math.round(Math.max(340, Math.min(680, (document.querySelector(".thread-inner, .notes")?.clientWidth || innerWidth) - 60)));
-  const body = spec.type === "line" ? lineChart(spec, C, id, exp, width) : barChart(spec, C, id, exp, width);
+  const body = spec.type === "pair" ? pairChart(spec, C, id, exp, width) : spec.type === "line" ? lineChart(spec, C, id, exp, width) : barChart(spec, C, id, exp, width);
   const [W, H, inner, label] = body;
   const attrs = exp ? `xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" font-family="system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="11.5"` : `font-size="11.5"`;
   return `<svg viewBox="0 0 ${W} ${H}" ${attrs} role="img" aria-label="${esc(label)}" data-chart="${esc(id)}" tabindex="0">${exp ? `<rect width="${W}" height="${H}" fill="${C.surface}"/>` : ""}${inner}</svg>`;
@@ -781,6 +799,38 @@ function lineChart(spec, C, id, exp, W) {
   }
   const label = `Line chart of ${listNames(series.map((s) => s.name))} by ${spec.xName}, ${all.length} points. The table shows every value.`;
   return [W, H, g, label];
+}
+// Two series of different units, one above the other on a shared year axis, each with its own scale; the years
+// both have values are shaded. A second y-axis on one panel would invite reading the crossing points as meaningful.
+function pairChart(spec, C, id, exp, W) {
+  const panel = W < 500 ? 96 : 116, gap = 40, top = 24, bottom = 26, H = top + 2 * panel + gap + bottom;
+  const all = spec.series.flatMap((s) => s.points);
+  let xmin = Math.min(...all.map((p) => p[0])), xmax = Math.max(...all.map((p) => p[0]));
+  if (xmin === xmax) { xmin -= 1; xmax += 1; }
+  const scales = spec.series.map((s) => {
+    const vals = s.points.map((p) => p[1]), yt = niceTicks(Math.min(...vals), Math.max(...vals), 3);
+    const big = Math.max(...yt.map(Math.abs)) >= 1e4;
+    return { yt, fmt: (v) => (big ? compact(v) : fullNum(v)) };
+  });
+  const left = Math.max(...scales.flatMap((sc) => sc.yt.map((v) => sc.fmt(v).length))) * 6.8 + 14, right = 14;
+  const X = (v) => left + ((v - xmin) / (xmax - xmin)) * (W - left - right);
+  const Ys = scales.map((sc, k) => { const y0 = top + k * (panel + gap), lo = sc.yt[0], hi = sc.yt[sc.yt.length - 1]; return (v) => y0 + (1 - (v - lo) / (hi - lo)) * panel; });
+  let g = "";
+  const [o0, o1] = spec.overlap;
+  if (o0 !== undefined && o1 > o0) for (let k = 0; k < 2; k++) g += `<rect x="${X(o0).toFixed(1)}" y="${top + k * (panel + gap)}" width="${(X(o1) - X(o0)).toFixed(1)}" height="${panel}" style="fill:${C.grid}" opacity="0.55"/>`;
+  spec.series.forEach((s, k) => {
+    const y0 = top + k * (panel + gap), sc = scales[k], Y = Ys[k];
+    g += `<rect x="${left}" y="${y0 - 17}" width="12" height="3" rx="1.5" style="fill:${C.s[k]}"/>` + T(left + 18, y0 - 12, short(`${s.name}${s.unit ? ` (${s.unit})` : ""}`, Math.round((W - left) / 6.4)), C.text);
+    for (const v of sc.yt) g += `<line x1="${left}" x2="${W - right}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" style="stroke:${v === sc.yt[0] ? C.axis : C.grid}" stroke-width="1"/>` + T(left - 8, Y(v) + 4, sc.fmt(v), C.muted, "end");
+    g += `<path d="${s.points.map((p, j) => `${j ? "L" : "M"}${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join("")}" fill="none" style="stroke:${C.s[k]}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+  });
+  for (const v of xTicks(xmin, xmax, false)) g += T(X(v), H - 8, String(v), C.muted, "middle");
+  if (!exp) {
+    g += `<line class="xh" x1="0" x2="0" y1="${top}" y2="${H - bottom}" style="stroke:${C.axis};visibility:hidden" stroke-width="1"/>`;
+    g += `<g class="hl"></g><rect class="hit" x="${left}" y="${top}" width="${W - left - right}" height="${H - top - bottom}" fill="transparent"/>`;
+    CHARTS[id] = { spec, X, Ys, C, xs: [...new Set(all.map((p) => p[0]))].sort((a, b) => a - b) };
+  }
+  return [W, H, g, `Two charts by year, one above the other: ${spec.series.map((s) => s.name).join(" and ")}. The shaded years are the years both have values. The table shows every value.`];
 }
 function barChart(spec, C, id, exp, W) {
   const s = spec.series[0], pts = s.points, row = 28, top = 6, bottom = 24;
@@ -848,7 +898,7 @@ document.addEventListener("pointermove", (e) => {
     const p = s.points.find((q) => q[0] === x);
     if (!p) return;
     label = p[2];
-    dots += `<circle cx="${c.X(p[0])}" cy="${c.Y(p[1])}" r="4" style="fill:${c.C.s[k]};stroke:${c.C.surface}" stroke-width="2"/>`;
+    dots += `<circle cx="${c.X(p[0])}" cy="${(c.Ys ? c.Ys[k] : c.Y)(p[1])}" r="4" style="fill:${c.C.s[k]};stroke:${c.C.surface}" stroke-width="2"/>`;
     rows += `<span class="tr"><span class="key" style="background:${c.C.s[k]}"></span><b>${esc(fullNum(p[1]))}</b>${c.spec.series.length > 1 ? `<span class="n">${esc(s.name)}</span>` : ""}</span>`;
   });
   svg.querySelector(".hl").innerHTML = dots;
@@ -896,6 +946,34 @@ function renderResult(m, ref) {
   }
   return `<div class="sqlbox"><div class="sqlbar"><span class="lbl">${icon("db")}Query result · ${n}${s.more ? "+" : ""} row${n === 1 ? "" : "s"}</span>${tabs}</div>${body}${query}</div>`;
 }
+function connectSpec(c) {
+  return { type: "pair", overlap: [c.figures.first, c.figures.last], xName: "year", date: false, note: "",
+           series: [c.a, c.b].map((s) => ({ name: s.label, unit: s.unit, points: s.points.map(([y, v]) => [y, v, String(y)]) })) };
+}
+const strengthWord = (r) => { const a = Math.abs(r); return a < 0.2 ? "little or none" : a < 0.4 ? "weak" : a < 0.6 ? "moderate" : a < 0.8 ? "strong" : "very strong"; };
+const signed = (r) => (r === null || r === undefined ? "–" : (r > 0 ? "+" : r < 0 ? "−" : "") + Math.abs(r).toFixed(2));
+function renderConnect(m, ref) {
+  const c = m.meta.connect, f = c.figures, view = m.ui?.view === "table" ? "table" : "chart", inChat = ref.startsWith("m:");
+  const row = (s, k) => {
+    const alts = (c.alternatives || [])[k] || [];
+    const pick = inChat && alts.length ? `<select data-swap="${k}" aria-label="Use another series instead of ${esc(s.label)}"><option value="">Use another series…</option>${alts.map((a) => `<option value="${esc(a.id)}">${esc(short(a.label, 40))} · ${esc(short(a.place, 28))} · ${esc(a.years)}</option>`).join("")}</select>` : "";
+    const about = [s.place, s.unit, s.first !== null ? `${s.first}–${s.last}` : "", [s.dataset, s.dataset_title].filter(Boolean).join(" "), s.domain].filter(Boolean).join(" · ");
+    return `<div class="cser"><span class="key" style="background:${SERIES[k]}"></span><div class="grow"><b>${esc(s.label)}</b><span class="sub">${esc(about)}</span>${s.how ? `<span class="sub">${esc(s.how[0].toUpperCase() + s.how.slice(1))}</span>` : ""}</div>${pick}</div>`;
+  };
+  const tile = (label, value, sub) => `<div class="tile"><span class="tl">${label}</span><b>${value}</b><span class="ts">${sub}</span></div>`;
+  const lead = f.lag ? (f.lag.years > 0 ? c.a : c.b) : null, follow = f.lag ? (f.lag.years > 0 ? c.b : c.a) : null;
+  const tiles = `<div class="tiles">${tile("Years in common", `${f.first}–${f.last}`, `${f.n} years`)}${tile("Yearly values, r", signed(f.r), strengthWord(f.r))}${tile("Year-to-year changes, r", signed(f.r_changes), f.r_changes === undefined ? "too few years in a row" : strengthWord(f.r_changes))}${tile("Delay", f.lag ? `${Math.abs(f.lag.years)} yr` : "None", f.lag ? `${esc(short(follow.label, 22))} after ${esc(short(lead.label, 22))}, r ${signed(f.lag.r)}` : "no shift matches better")}</div>`;
+  const tabs = `<span class="vtabs" role="tablist" aria-label="Show the series as">${[["chart", "Chart"], ["table", "Table"]].map(([v, l]) => `<button type="button" role="tab" aria-selected="${view === v}" data-view="${v}">${icon(v)}${l}</button>`).join("")}</span>`;
+  let body;
+  if (view === "chart") body = `<div class="chart">${chartSVG(connectSpec(c), ref, "screen")}</div>`;
+  else {
+    const A = Object.fromEntries(c.a.points), B = Object.fromEntries(c.b.points), years = c.a.points.map((p) => p[0]).filter((y) => y in B);
+    body = `<div class="result"><table><thead><tr><th>Year</th><th class="num">${esc(short(c.a.label, 40))}</th><th class="num">${esc(short(c.b.label, 40))}</th></tr></thead><tbody>${years.map((y) => `<tr><td>${y}</td><td class="num">${esc(fmtCell(A[y]))}</td><td class="num">${esc(fmtCell(B[y]))}</td></tr>`).join("")}</tbody></table></div><div class="rowcount">The ${years.length} years both series have values</div>`;
+  }
+  const figures = `<details class="cnotes"><summary>How these figures were worked out</summary><ul>${(c.summary || []).map((t) => `<li>${esc(t)}</li>`).join("")}<li>r is the correlation of the two series (−1 to +1). The year-to-year changes take out a long-term trend both share. The delay shifts one series by up to ten years and keeps the best match, which can be chance.</li></ul></details>`;
+  const cautions = c.cautions?.length ? `<details class="cnotes" open><summary>Cautions (${c.cautions.length})</summary><ul>${c.cautions.map((t) => `<li>${esc(t)}</li>`).join("")}</ul></details>` : "";
+  return `<div class="sqlbox"><div class="sqlbar"><span class="lbl">${icon("chart")}Two series, lined up by year</span>${tabs}</div>${row(c.a, 0)}${row(c.b, 1)}${tiles}${body}${figures}${cautions}</div>`;
+}
 function renderSources(m) {
   const src = m.meta.sources || [];
   if (!src.length) return "";
@@ -911,7 +989,8 @@ function renderSources(m) {
 // ---------- chat view ----------
 const MODES = [["auto", "Auto", "SQL for how much / how many questions about your tables, passages for the rest"],
                ["documents", "Documents", "Always answer from passages, with citations"],
-               ["tables", "Tables (SQL)", "Always answer with a SQL query over your tables"]];
+               ["tables", "Tables (SQL)", "Always answer with a SQL query over your tables"],
+               ["connect", "Connect", "Link two measures, often from different fields: line them up by year and test how they move together"]];
 const TOOLS = [["summarize", "Summarize a document", "Its aim, data, methods, main findings and limits, with the passages it read"],
                ["extract", "Make a table of several", "One row per document: aim, data, methods, findings, limits"],
                ["compare", "Compare documents", "That table, then where they agree, where they differ, and the gaps"]];
@@ -947,6 +1026,8 @@ function showChat() {
 const chosen = () => S.chat.collections.map(collectionInfo).filter(Boolean);
 const OCEAN = "Maine Ocean Accounts";  // the ready-made collection in the lab download
 const OCEAN_QUESTIONS = [  // each one checked with gemma4:e2b on 2026-11-19: cited, on point
+  ["Across fields: temperature and lobster", "How do Gulf of Maine bottom temperatures relate to Maine lobster landings?"],
+  ["Across fields: temperature and cod", "How do Gulf of Maine bottom temperatures relate to cod biomass?"],
   ["Fisheries trend", "How did the value of Maine lobster landings change from 2010 to 2020?"],
   ["Employment", "Why do QCEW employment counts miss most Maine lobster harvesters?"],
   ["Data sources", "Which datasets cover coastal employment, and what caveats come with each?"],
@@ -991,7 +1072,7 @@ function updateMessage(i) {
 function renderMessage(m, i) {
   if (m.role === "user") return `<div class="msg-user" data-msg="${i}">${esc(m.content)}</div>`;
   const meta = m.meta || {}, ref = `m:${i}`;
-  const route = meta.route === "tables" ? '<span class="tag sql">SQL</span>' : meta.route === "documents" ? '<span class="tag">Documents</span>' : meta.route === "tool" ? '<span class="tag tool">Paper tool</span>' : "";
+  const route = meta.route === "tables" ? '<span class="tag sql">SQL</span>' : meta.route === "documents" ? '<span class="tag">Documents</span>' : meta.route === "tool" ? '<span class="tag tool">Paper tool</span>' : meta.route === "connect" ? '<span class="tag connect">Connect</span>' : "";
   const head = `<div class="msg-head"><b${meta.model ? ` title="Language model: ${esc(meta.model)}"` : ""}>${ASSISTANT}</b>${meta.model && !isAssistant(meta.model) ? `<span>${esc(meta.model)}</span>` : ""}${route}${meta.stopped ? '<span class="tag stopped">Stopped</span>' : ""}</div>`;
   const searched = meta.searched ? `<div class="searched">Searched for: “${esc(meta.searched)}”</div>` : "";
   const notes = (meta.notes || []).map((n) => `<div class="anote">${esc(n)}</div>`).join("");
@@ -1001,7 +1082,7 @@ function renderMessage(m, i) {
   else if (meta.stopped) body = `<div class="muted small">Stopped before any answer.</div>`;
   const err = meta.error ? `<div class="err">${esc(meta.error)}</div>` : "";
   const acts = m.live ? "" : `<div class="msg-acts">${m.content ? `<button class="icon-btn" data-copy title="Copy answer" aria-label="Copy answer">${icon("copy")}</button>` : ""}${m.id && (m.content || meta.sql) ? `<button class="icon-btn" data-save title="Save to a notebook" aria-label="Save to a notebook">${icon("bookmark")}</button>` : ""}<button class="icon-btn" data-again title="Ask again" aria-label="Ask again">${icon("again")}</button></div>`;
-  return `<div class="msg-ai" data-msg="${i}" data-ref="${ref}"><span class="logo">${logo()}</span><div style="min-width:0">${head}${searched}${notes}${body}${err}${meta.sql ? renderResult(m, ref) : ""}${renderSources(m)}${acts}</div></div>`;
+  return `<div class="msg-ai" data-msg="${i}" data-ref="${ref}"><span class="logo">${logo()}</span><div style="min-width:0">${head}${searched}${notes}${body}${err}${meta.sql ? renderResult(m, ref) : ""}${meta.connect ? renderConnect(m, ref) : ""}${renderSources(m)}${acts}</div></div>`;
 }
 
 function renderComposer() {
@@ -1010,9 +1091,11 @@ function renderComposer() {
   const names = S.chat.collections;
   chips.innerHTML = names.map((n) => `<span class="kb-chip ${collectionInfo(n) ? "" : "none"}" title="${collectionInfo(n) ? "Asking about " + esc(n) : esc(n) + " no longer exists"}">${icon("db")}<span>${esc(n)}</span><button type="button" class="x" data-unpick="${esc(n)}" aria-label="Stop asking about ${esc(n)}" title="Remove">${icon("x")}</button></span>`).join("")
     + `<button type="button" class="kb-add ${names.length ? "" : "none"}" id="kbAdd" aria-haspopup="true" title="${names.length ? "Add a collection" : "Pick a collection to ask about"}" aria-label="${names.length ? "Add a collection" : "Pick a collection"}">${icon(names.length ? "plus" : "db")}${names.length ? "" : "<span>Pick a collection</span>"}</button>`;
-  const tables = document.querySelector('.seg input[value="tables"]');
-  tables.disabled = !chosen().some((c) => c.tables);
-  if (tables.disabled && tables.checked) document.querySelector('.seg input[value="auto"]').checked = true;
+  for (const v of ["tables", "connect"]) {  // both need tables (Connect: a database of series)
+    const input = document.querySelector(`.seg input[value="${v}"]`);
+    input.disabled = !chosen().some((c) => c.tables);
+    if (input.disabled && input.checked) document.querySelector('.seg input[value="auto"]').checked = true;
+  }
   const send = $("sendBtn");
   if (S.streaming) { send.className = "send stop"; send.innerHTML = icon("stop"); send.disabled = false; send.title = "Stop"; send.setAttribute("aria-label", "Stop"); }
   else { send.className = "send"; send.innerHTML = icon("up"); send.title = "Send"; send.setAttribute("aria-label", "Send"); send.disabled = !$("question").value.trim(); }
@@ -1054,6 +1137,15 @@ function wireComposer() {
   view.ondragleave = (e) => { if (!view.contains(e.relatedTarget)) comp.classList.remove("drag"); };
   view.ondrop = (e) => { if (!$("composer") || !e.dataTransfer.files.length) return; e.preventDefault(); comp.classList.remove("drag"); addFiles([...e.dataTransfer.files]); };
   $("thread").onclick = contentClick;
+  $("thread").onchange = (e) => {  // Connect: use another series for one side, and ask again
+    const sel = e.target.closest("select[data-swap]"), m = lookup(sel?.closest("[data-ref]")?.dataset.ref);
+    if (!sel || !m || !sel.value || S.streaming) return;
+    const c = m.meta.connect, ids = [c.a.id, c.b.id], i = S.chat.messages.indexOf(m);
+    ids[+sel.dataset.swap] = sel.value;
+    const prev = S.chat.messages.slice(0, i).reverse().find((x) => x.role === "user");
+    const q = prev?.content || `How do ${c.a.label} and ${c.b.label} relate?`;
+    converse(q, {}, "ask", { question: q, mode: "connect", series: ids });
+  };
   $("thread").addEventListener("toggle", detailsToggle, true);
 }
 
@@ -1148,11 +1240,11 @@ async function converse(userText, userMeta, action, payload) {
         if (ev.note) (live.meta.notes ||= []).push(ev.note);
         if (ev.error) live.meta.error = ev.error;
         if (ev.done) live.id = ev.message_id;
-        for (const k of ["route", "sources", "tables", "searched"]) if (ev[k]) live.meta[k] = ev[k];
+        for (const k of ["route", "sources", "tables", "searched", "connect"]) if (ev[k]) live.meta[k] = ev[k];
         if (S.chat === chat) updateMessage(i);
       }
     }
-    if (!live.content && !live.meta.error && !live.meta.stopped && !live.meta.sql) live.meta.error = "No answer came back. Please ask again.";
+    if (!live.content && !live.meta.error && !live.meta.stopped && !live.meta.sql && !live.meta.connect) live.meta.error = "No answer came back. Please ask again.";
   } catch (e) {
     if (e.name === "AbortError") live.meta.stopped = true; else live.meta.error = e.message;
   }
@@ -1321,6 +1413,7 @@ function aboutLine(meta) {
   if (meta.collections?.length) bits.push("From " + listNames(meta.collections));
   if (meta.route === "tables") bits.push("answered with SQL");
   if (meta.route === "tool") bits.push("paper tool");
+  if (meta.route === "connect") bits.push("two series lined up by year");
   if (meta.created) bits.push(day(meta.created));
   return bits.join(" · ");
 }
@@ -1332,7 +1425,7 @@ function noteHTML(n) {
   const body = editing
     ? `<input class="field" data-ntitle value="${esc(n.title)}" aria-label="Note title" placeholder="Title"><textarea class="field" data-ntext aria-label="Note text">${esc(n.content)}</textarea><div class="row"><button class="btn primary" data-nsave>Save</button><button class="btn" data-ncancel>Cancel</button></div>`
     : n.content ? `<div class="md">${markdown(n.content)}</div>` : "";
-  return `<article class="note" data-note="${n.id}" data-ref="${ref}"><div class="note-head"><h2>${esc(title)}</h2>${acts}</div>${about}${body}${meta.sql ? renderResult(n, ref) : ""}${renderSources(n)}</article>`;
+  return `<article class="note" data-note="${n.id}" data-ref="${ref}"><div class="note-head"><h2>${esc(title)}</h2>${acts}</div>${about}${body}${meta.sql ? renderResult(n, ref) : ""}${meta.connect ? renderConnect(n, ref) : ""}${renderSources(n)}</article>`;
 }
 function redrawNote(id) {
   const el = document.querySelector(`[data-note="${id}"]`), n = S.nb?.notes.find((x) => x.id === id);
@@ -1396,7 +1489,7 @@ async function exportNotebook(format, btn) {
   try {
     const images = {};
     for (const n of S.nb.notes) {
-      const s = n.meta.sql, spec = s?.rows && n.ui?.view !== "table" ? chartSpec(s.columns, s.rows) : null;
+      const s = n.meta.sql, spec = n.ui?.view === "table" ? null : n.meta.connect ? connectSpec(n.meta.connect) : s?.rows ? chartSpec(s.columns, s.rows) : null;
       if (spec) { const png = await chartPNG(spec); if (png) images[n.id] = png; }
     }
     const r = await fetch(`/api/notebooks/${enc(S.nb.id)}/export`, { method: "POST", headers: { "X-Token": TOKEN, "Content-Type": "application/json" }, body: JSON.stringify({ format, images }) });
