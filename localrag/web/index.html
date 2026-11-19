@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Local RAG · Bigelow Laboratory</title>
+<title>Blue Economy Assistant · Bigelow Laboratory</title>
 <link rel="icon" type="image/png" href="/brand/badge.png">
 <style>
 /* Layout: a sidebar of chats and knowledge on the left; the chat thread centred with a floating composer below. */
@@ -239,7 +239,6 @@ dialog.dlg::backdrop { background: rgba(0, 0, 0, .35); }
 .send { width: 36px; height: 36px; border-radius: 50%; border: 0; background: var(--sky); color: var(--sky-text); display: grid; place-items: center; flex: none; }
 .send:disabled { opacity: .35; cursor: default; }
 .send.stop { background: var(--text); color: var(--bg); }
-.fine { text-align: center; font-size: 12px; color: var(--faint); }
 .menu { position: absolute; bottom: calc(100% + 6px); left: 0; z-index: 20; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow); padding: 6px; width: min(380px, 100%); max-height: 320px; overflow-y: auto; }
 .menu .mh { font-size: 12px; color: var(--faint); padding: 4px 8px 6px; }
 .menu button, .menu a { display: flex; align-items: center; gap: 10px; width: 100%; border: 0; background: none; text-align: left; padding: 8px; border-radius: 9px; color: var(--text); text-decoration: none; font-size: 14px; }
@@ -315,7 +314,7 @@ details > summary { cursor: pointer; }
       <a class="brand" href="#/" data-new-chat title="New chat"><img class="wordmark" src="/brand/wordmark.png" width="196" height="28" alt="Bigelow Laboratory for Ocean Sciences"></a>
       <button class="icon-btn" id="collapseBtn" title="Hide sidebar" aria-label="Hide sidebar" data-icon="sidebar"></button>
     </div>
-    <div class="app-name">Local RAG<span>on your computer</span></div>
+    <div class="app-name">Blue Economy Assistant<span>Runs privately on this computer</span></div>
     <nav class="side-nav">
       <a class="side-link" href="#/" data-new-chat><span data-icon="plus"></span>New chat</a>
       <a class="side-link" href="#/knowledge" id="kbLink"><span data-icon="db"></span>Knowledge</a>
@@ -331,7 +330,7 @@ details > summary { cursor: pointer; }
   <div class="main">
     <header class="topbar">
       <button class="icon-btn" id="openSide" title="Show sidebar" aria-label="Show sidebar" data-icon="menu"></button>
-      <label class="model-pick" title="Chat model"><span class="sr">Chat model</span><select id="modelSelect"></select><span data-icon="down"></span></label>
+      <label class="model-pick" id="modelPick" title="Assistant"><span class="sr">Assistant</span><select id="modelSelect"></select><span data-icon="down"></span></label>
     </header>
     <div class="banners" id="banners"></div>
     <div class="view" id="view"></div>
@@ -342,6 +341,7 @@ details > summary { cursor: pointer; }
 
 <script>
 const TOKEN = "__TOKEN__";
+const ASSISTANT = "Blue Economy Assistant";
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const enc = encodeURIComponent;
@@ -417,24 +417,40 @@ const SETTING_UP = ["checking", "downloading", "starting"];
 async function refreshStatus() {
   try { S.status = await api("/api/status"); } catch (e) { S.status = { server: false, error: e.message, chat_models: [], installed: [], pulls: {}, ollama: { state: "error", message: e.message } }; }
   const st = S.status, o = st.ollama || {};
-  $("serverPill").innerHTML = st.server ? '<span class="dot ok"></span><span>Ollama is running</span>'
-    : SETTING_UP.includes(o.state) ? `<span class="dot"></span><span>${esc(o.state === "downloading" ? "Downloading Ollama" : "Starting Ollama")}…</span>`
-    : '<span class="dot bad"></span><span>Ollama is not running</span>';
-  const models = st.chat_models.length ? st.chat_models : ["No chat model yet"];
-  const want = [S.model, st.recommended].find((m) => m && st.chat_models.includes(m)) || models[0];
-  S.model = st.chat_models.length ? want : "";
-  $("modelSelect").innerHTML = models.map((m) => `<option ${m === want ? "selected" : ""}>${esc(m)}</option>`).join("");
-  $("modelSelect").disabled = !st.chat_models.length;
+  $("serverPill").innerHTML = st.server ? '<span class="dot ok"></span><span>Assistant ready</span>'
+    : SETTING_UP.includes(o.state) ? '<span class="dot"></span><span>Starting the assistant…</span>'
+    : '<span class="dot bad"></span><span>Assistant offline</span>';
+  $("serverPill").title = st.server ? "Ollama is running the models on this computer" : o.message || "";
+  const models = st.chat_models, labels = modelLabels(models, st.recommended);
+  const want = [S.model, st.recommended].find((m) => m && models.includes(m)) || models.find((m) => isAssistant(m)) || models[0] || "";
+  S.model = want;
+  const opt = (m) => `<option value="${esc(m)}" title="Language model: ${esc(m)}" ${m === want ? "selected" : ""}>${esc(labels[m] || m)}</option>`;
+  const own = models.filter(isAssistant), other = models.filter((m) => !isAssistant(m));
+  $("modelSelect").innerHTML = !models.length ? `<option value="">${ASSISTANT}</option>`
+    : own.map(opt).join("") + (other.length ? `<optgroup label="Other models on this computer">${other.map(opt).join("")}</optgroup>` : "");
+  $("modelSelect").disabled = models.length < 2;
   sizeModelPick();
   renderBanners();
   clearTimeout(S.statusTimer);
   if (Object.values(st.pulls || {}).some((p) => p.state === "running") || (!st.server && SETTING_UP.includes(o.state))) S.statusTimer = setTimeout(refreshStatus, 1000);
 }
 $("modelSelect").onchange = (e) => { S.model = e.target.value; store.set("localrag.model", S.model); sizeModelPick(); };
+// The app's own model family (the one it recommends and downloads, gemma4) is shown as the Blue Economy Assistant;
+// with several sizes installed each gets a speed label (e2b Fast, e4b Balanced, 26b Thorough). Other models someone
+// installed keep their own names. The model's real name stays in the tooltip.
+const family = (m) => String(m || "").split(":")[0];
+const isAssistant = (m) => family(m) === family(S.status?.recommended || "gemma4");
+function modelLabels(models, recommended) {
+  const own = models.filter((m) => family(m) === family(recommended || "gemma4"));
+  const tier = (m) => { const b = /(\d+(?:\.\d+)?)b\b/i.exec(m.split(":")[1] || ""); return !b ? "" : +b[1] <= 3 ? "Fast" : +b[1] <= 9 ? "Balanced" : "Thorough"; };
+  const tiers = own.map(tier), distinct = tiers.every((t, i) => t && tiers.indexOf(t) === i);
+  return Object.fromEntries(own.map((m, i) => [m, own.length < 2 ? ASSISTANT : `${ASSISTANT} · ${distinct ? tiers[i] : m.split(":")[1] || m}`]));
+}
 function sizeModelPick() {  // a select is as wide as its longest option; fit it to the chosen one instead
   const sel = $("modelSelect"), probe = document.createElement("span");
   probe.style.cssText = "position:absolute;visibility:hidden;white-space:nowrap;font-size:16px;font-weight:650";
-  probe.textContent = sel.value;
+  probe.textContent = sel.selectedOptions[0]?.textContent || "";
+  $("modelPick").title = sel.value ? `Language model: ${sel.value}` : ASSISTANT;
   document.body.appendChild(probe);
   sel.style.width = probe.offsetWidth + 40 + "px";
   probe.remove();
@@ -442,26 +458,26 @@ function sizeModelPick() {  // a select is as wide as its longest option; fit it
 
 const hasModel = (name) => S.status.installed.some((m) => m === name || m === name + ":latest");
 const pct = (a, b) => (b ? Math.round((100 * a) / b) : 0);
-function pullBanner(model, size, why) {
+function pullBanner(model, size, why, what) {
   const p = S.status.pulls?.[model];
-  if (p?.state === "running") return `<div class="banner"><div class="grow"><b>Downloading ${esc(model)}…</b> <span class="muted small">${esc(p.status)}</span><progress max="100" value="${pct(p.completed, p.total)}"></progress></div></div>`;
+  if (p?.state === "running") return `<div class="banner"><div class="grow"><b>Downloading the ${what}…</b> <span class="muted small">${esc(model)}: ${esc(p.status)}</span><progress max="100" value="${pct(p.completed, p.total)}"></progress></div></div>`;
   const err = p?.state === "error" ? `<div class="small err">${esc(p.status)}</div>` : "";
-  return `<div class="banner"><div class="grow">${why}${err}</div><button class="btn primary" data-pull="${esc(model)}">Download ${esc(model)} (${esc(size)})</button></div>`;
+  return `<div class="banner"><div class="grow">${why}${err}</div><button class="btn primary" data-pull="${esc(model)}">Download (${esc(size)})</button></div>`;
 }
 function renderBanners() {
   const st = S.status, o = st.ollama || {}, out = [];
   if (!st.server) {
-    if (o.state === "downloading") out.push(`<div class="banner"><div class="grow"><b>Setting up Ollama, which runs the models (one time).</b> <span class="muted small">From ${esc(o.source)}: ${fmtSize(o.done)} of ${fmtSize(o.total)}</span><progress max="100" value="${pct(o.done, o.total)}"></progress></div></div>`);
+    if (o.state === "downloading") out.push(`<div class="banner"><div class="grow"><b>Setting up the assistant (one time).</b> Downloading Ollama, which runs the models. <span class="muted small">From ${esc(o.source)}: ${fmtSize(o.done)} of ${fmtSize(o.total)}</span><progress max="100" value="${pct(o.done, o.total)}"></progress></div></div>`);
     else if (SETTING_UP.includes(o.state)) out.push(`<div class="banner"><div class="grow"><b>${esc(o.message)}…</b></div></div>`);
-    else out.push(`<div class="banner bad"><div class="grow"><b>Ollama is not running.</b> ${esc(o.message && o.state === "error" ? o.message : "")}</div><button class="btn" data-start-ollama>Try again</button></div>`);
+    else out.push(`<div class="banner bad"><div class="grow"><b>The assistant is offline.</b> ${esc(o.message && o.state === "error" ? o.message : "Ollama, which runs the models, is not running.")}</div><button class="btn" data-start-ollama>Try again</button></div>`);
   } else {
     const needEmbed = !hasModel(st.embed_model), needChat = !st.chat_models.length;
     const pulling = Object.values(st.pulls || {}).some((p) => p.state === "running");
     if (needEmbed && needChat && !pulling)
-      out.push(`<div class="banner"><div class="grow"><b>One-time setup: download the two AI models.</b> A search model (${esc(st.embed_model)}, 620 MB) finds passages; a chat model (${esc(st.recommended)}, ${esc(st.recommended_size)}) writes answers. ${esc(st.recommended)} suits this computer's ${st.ram_gb} GB of memory. Both stay on this computer.</div><button class="btn primary" data-pull-both>Download both</button></div>`);
+      out.push(`<div class="banner"><div class="grow"><b>One-time setup: download the assistant's two models.</b> A search model finds the relevant passages and a language model writes the answers. Both run on this computer. <span class="muted small">${esc(st.embed_model)} (620 MB) and ${esc(st.recommended)} (${esc(st.recommended_size)}, sized for this computer's ${st.ram_gb} GB of memory).</span></div><button class="btn primary" data-pull-both>Download</button></div>`);
     else {
-      if (needEmbed) out.push(pullBanner(st.embed_model, "about 620 MB", "<b>One-time step: download the search model.</b> It lets questions find the right passages, on this computer."));
-      if (needChat) out.push(pullBanner(st.recommended, st.recommended_size, `<b>Download a chat model</b> to write the answers. ${esc(st.recommended)} suits this computer (${st.ram_gb} GB of memory).`));
+      if (needEmbed) out.push(pullBanner(st.embed_model, "about 620 MB", "<b>One-time setup: download the search model.</b> It finds the passages that answer a question.", "search model"));
+      if (needChat) out.push(pullBanner(st.recommended, st.recommended_size, `<b>One-time setup: download the language model.</b> It writes the answers. <span class="muted small">${esc(st.recommended)} is sized for this computer's ${st.ram_gb} GB of memory.</span>`, "language model"));
     }
   }
   $("banners").innerHTML = out.join("");
@@ -920,7 +936,6 @@ function showChat() {
           <button type="submit" class="send" id="sendBtn" aria-label="Send">${icon("up")}</button>
         </div>
       </form>
-      <div class="fine">Answers come from your files and can still be wrong. Check the sources and queries.</div>
     </div></div>`;
   wireComposer();
   renderThread(true);
@@ -930,13 +945,17 @@ function showChat() {
 }
 
 const chosen = () => S.chat.collections.map(collectionInfo).filter(Boolean);
+const OCEAN = "Maine Ocean Accounts";  // the ready-made collection in the lab download
+const OCEAN_QUESTIONS = [  // each one checked with gemma4:e2b on 2026-11-19: cited, on point
+  ["Fisheries trend", "How did the value of Maine lobster landings change from 2010 to 2020?"],
+  ["Employment", "Why do QCEW employment counts miss most Maine lobster harvesters?"],
+  ["Data sources", "Which datasets cover coastal employment, and what caveats come with each?"],
+  ["Data quality", "What is the WITHHELD FOR CONFIDENTIALITY problem in NOAA FOSS data?"]];
 function suggestions() {
   const cs = chosen();
-  if (cs.some((c) => c.name === "Maine Ocean Accounts"))
-    return [["Trend", "How did the value of Maine lobster landings change from 2010 to 2020?"], ["Find", "Which datasets cover coastal employment, and what are their landmines?"],
-            ["Explain", "How do the NOEP and ENOW employment numbers differ?"], ["Count", "How many series does each dataset have?"]];
-  const list = [["Summarize", "What are the main topics in these files?"], ["Find", "Which files mention "]];
-  if (cs.some((c) => c.tables)) list.push(["Count", "How many rows are in the biggest table?"], ["Trend", "How did the totals change by year since 2015?"]);
+  if (cs.some((c) => c.name === OCEAN)) return OCEAN_QUESTIONS;
+  const list = [["Overview", "What are the main topics in these files?"], ["Methods", "Which methods and data sources do these documents use?"]];
+  if (cs.some((c) => c.tables)) list.push(["Size", "How many rows are in the biggest table?"], ["Trend", "How did the totals change by year since 2015?"]);
   return list;
 }
 function renderThread(jump) {
@@ -946,11 +965,13 @@ function renderThread(jump) {
   if (!msgs.length) {
     const cs = chosen();
     const passages = cs.reduce((a, c) => a + c.chunks, 0), tables = cs.reduce((a, c) => a + c.tables, 0);
-    const sub = !S.collections.length ? `First make a collection of your files in <a href="#/knowledge">Knowledge</a>.`
-      : cs.length ? `Asking about <b>${esc(listNames(cs.map((c) => c.name)))}</b>: ${passages.toLocaleString()} passages${tables ? ` and ${tables} tables` : ""}.`
-      : "Pick a collection below to ask about.";
+    const ocean = !cs.length && collectionInfo(OCEAN);  // nothing picked yet: offer the Maine questions, which pick it
+    const sub = !S.collections.length ? `To begin, add your files to a collection in <a href="#/knowledge">Knowledge</a>.`
+      : cs.length ? `Searching <b>${esc(listNames(cs.map((c) => c.name)))}</b>: ${passages.toLocaleString()} passages${tables ? ` and ${tables} tables` : ""}.`
+      : ocean ? `Choose a collection below, or start with the ${OCEAN}.` : "Choose a collection below to begin.";
+    const qs = cs.length ? suggestions() : ocean ? OCEAN_QUESTIONS : [];
     th.innerHTML = `<div class="empty"><span class="logo">${logo()}</span><h1>What would you like to know?</h1><p class="muted">${sub}</p>
-      ${cs.length ? `<div class="suggest">${suggestions().map(([t, q]) => `<button type="button" data-suggest="${esc(q)}"><b>${t}</b>${esc(q)}</button>`).join("")}</div>` : ""}</div>`;
+      ${qs.length ? `<div class="suggest">${qs.map(([t, q]) => `<button type="button" data-suggest="${esc(q)}"${ocean ? ` data-pick="${esc(OCEAN)}"` : ""}><b>${t}</b>${esc(q)}</button>`).join("")}</div>` : ""}</div>`;
     th.style.display = "grid";
     return;
   }
@@ -971,12 +992,12 @@ function renderMessage(m, i) {
   if (m.role === "user") return `<div class="msg-user" data-msg="${i}">${esc(m.content)}</div>`;
   const meta = m.meta || {}, ref = `m:${i}`;
   const route = meta.route === "tables" ? '<span class="tag sql">SQL</span>' : meta.route === "documents" ? '<span class="tag">Documents</span>' : meta.route === "tool" ? '<span class="tag tool">Paper tool</span>' : "";
-  const head = `<div class="msg-head"><b>Local RAG</b>${meta.model ? `<span>${esc(meta.model)}</span>` : ""}${route}${meta.stopped ? '<span class="tag stopped">Stopped</span>' : ""}</div>`;
+  const head = `<div class="msg-head"><b${meta.model ? ` title="Language model: ${esc(meta.model)}"` : ""}>${ASSISTANT}</b>${meta.model && !isAssistant(meta.model) ? `<span>${esc(meta.model)}</span>` : ""}${route}${meta.stopped ? '<span class="tag stopped">Stopped</span>' : ""}</div>`;
   const searched = meta.searched ? `<div class="searched">Searched for: “${esc(meta.searched)}”</div>` : "";
   const notes = (meta.notes || []).map((n) => `<div class="anote">${esc(n)}</div>`).join("");
   let body = "";
   if (m.content) body = `<div class="md">${markdown(m.content)}</div>`;
-  else if (m.live && !meta.error) body = `<div class="thinking"><span class="dots"><i></i><i></i><i></i></span><span>${esc(m.stage || "Searching your files")}… ${m.secs ? m.secs + " s" : ""}${m.secs > 8 ? " (a computer without a GPU can take a minute)" : ""}</span></div>`;
+  else if (m.live && !meta.error) body = `<div class="thinking"><span class="dots"><i></i><i></i><i></i></span><span>${esc(m.stage || "Searching your files")}… ${m.secs ? m.secs + " s" : ""}${m.secs > 8 ? " (a minute or two on a computer without a GPU)" : ""}</span></div>`;
   else if (meta.stopped) body = `<div class="muted small">Stopped before any answer.</div>`;
   const err = meta.error ? `<div class="err">${esc(meta.error)}</div>` : "";
   const acts = m.live ? "" : `<div class="msg-acts">${m.content ? `<button class="icon-btn" data-copy title="Copy answer" aria-label="Copy answer">${icon("copy")}</button>` : ""}${m.id && (m.content || meta.sql) ? `<button class="icon-btn" data-save title="Save to a notebook" aria-label="Save to a notebook">${icon("bookmark")}</button>` : ""}<button class="icon-btn" data-again title="Ask again" aria-label="Ask again">${icon("again")}</button></div>`;
@@ -1131,7 +1152,7 @@ async function converse(userText, userMeta, action, payload) {
         if (S.chat === chat) updateMessage(i);
       }
     }
-    if (!live.content && !live.meta.error && !live.meta.stopped && !live.meta.sql) live.meta.error = "The model returned no text.";
+    if (!live.content && !live.meta.error && !live.meta.stopped && !live.meta.sql) live.meta.error = "No answer came back. Please ask again.";
   } catch (e) {
     if (e.name === "AbortError") live.meta.stopped = true; else live.meta.error = e.message;
   }
@@ -1149,7 +1170,7 @@ function detailsToggle(e) {
 }
 async function contentClick(e) {
   const sug = e.target.closest("[data-suggest]");
-  if (sug) { const ta = $("question"); ta.value = sug.dataset.suggest; ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); ta.dispatchEvent(new Event("input")); return; }
+  if (sug) { if (sug.dataset.pick) { setCollections([sug.dataset.pick]); renderThread(); } const ta = $("question"); ta.value = sug.dataset.suggest; ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); ta.dispatchEvent(new Event("input")); return; }
   const ref = e.target.closest("[data-ref]")?.dataset.ref, m = lookup(ref);
   if (!m) return;
   const chip = e.target.closest("[data-src]"), cite = e.target.closest("[data-cite]"), tab = e.target.closest("[data-view]");
@@ -1298,7 +1319,6 @@ async function showNotebooks() {
 function aboutLine(meta) {
   const bits = [];
   if (meta.collections?.length) bits.push("From " + listNames(meta.collections));
-  if (meta.model) bits.push(meta.model);
   if (meta.route === "tables") bits.push("answered with SQL");
   if (meta.route === "tool") bits.push("paper tool");
   if (meta.created) bits.push(day(meta.created));

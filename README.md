@@ -1,6 +1,6 @@
-# Local RAG
+# Blue Economy Assistant
 
-Ask questions about your own PDFs, documents, spreadsheets and databases, and get answers with citations,
+Bigelow Laboratory's research assistant (the `local-rag` program). Ask questions about your own PDFs, documents, spreadsheets and databases, and get answers with citations,
 from an AI model that runs **on your computer**. Nothing is uploaded and nobody has to hand their data over:
 each person builds their own private search index from their own files, in a few clicks.
 
@@ -18,7 +18,7 @@ worth keeping, with their sources, in a notebook you can export to Word. The lab
                                                                      ──► the query, its result, and the answer
 ```
 
-Version 0.3.1 (November 2026). Mac, Windows and Linux.
+Version 0.3.2 (November 2026). Mac, Windows and Linux.
 
 "RAG" means retrieval-augmented generation: the model looks your passages up before it answers, instead of
 answering from memory. Nothing is trained or fine-tuned. Adding a file only adds it to the search index, so a
@@ -28,22 +28,25 @@ new file can be asked about right after the index update.
 
 ## Start in three steps
 
-**Get it.** Lab members download `local-rag-0.3.1-lab.zip` from the **Releases** page of the private GitHub
-repository (ask for access if you cannot see it). Unzip it anywhere you keep programs or documents (not inside a
+**Get it.** Lab members download the newest `local-rag-<version>-lab.zip` from the **Releases** page of the
+private GitHub repository, under **Assets** (ask for access if you cannot see it: you need a GitHub account and an
+invitation as a collaborator). Unzip it anywhere you keep programs or documents (not inside a
 cloud-synced folder, because the indexes can be large and change often). You get a folder called `local-rag`.
 
 1. **Double-click `start.command`** (Mac), `start.bat` (Windows) or run `./start.sh` (Linux).
    The first time it sets up Python and four small packages inside this folder (a minute or two), then opens the
-   app in your browser. On a Mac the first double-click may be blocked: right-click `start.command`, choose
-   **Open**, then **Open** again. On Windows choose **More info**, then **Run anyway**.
+   app in your browser. On a Mac the first double-click may be blocked, because the file came from the internet:
+   right-click `start.command`, choose **Open**, then **Open** again. On macOS 15 (Sequoia) or later there is no
+   such choice: click **Done**, open **System Settings → Privacy & Security**, scroll down and click **Open Anyway**
+   next to `start.command`. On Windows choose **More info**, then **Run anyway**. Only the first time.
 2. **The app starts Ollama**, which runs the models. If this computer has none, it downloads the official build
    from GitHub into this folder (`.ollama/`) and checks it against its published checksum: 187 MB on a Mac,
    1.6 GB on Windows (it includes the graphics-card drivers). Nothing is installed system-wide. If you already use
    Ollama, it uses yours. On Linux, install Ollama first: `curl -fsSL https://ollama.com/install.sh | sh`.
-3. **Click "Download both"** in the yellow bar: the search model (`embeddinggemma`, 620 MB) and a chat model that
+3. **Click "Download"** in the yellow bar: the search model (`embeddinggemma`, 620 MB) and a chat model that
    suits your computer (4.6 to 19 GB). This happens once.
 
-Then ask. A new chat starts on **Maine Ocean Accounts**, already indexed: try one of the suggestions.
+Then ask. A new chat starts on **Maine Ocean Accounts**, already indexed: try one of the starter questions.
 - **Your own files:** open **Knowledge** in the sidebar and **make a collection**, one per project ("Lobster
   papers", "Survey data"). Drop files on it, or type the path of a folder or database to read it where it is,
   then click **Update index**.
@@ -65,6 +68,12 @@ To stop the app, close the terminal window it opened (or press Ctrl+C in it).
 **The look.** The app wears Bigelow Laboratory's logo and colours (navy for headings, sky blue for highlights,
 DIN-style headings: DIN Alternate on a Mac, Bahnschrift on Windows), in light and dark. Word exports start with
 the Bigelow wordmark. The logos in `localrag/web/brand/` are Bigelow's, for the lab's own use.
+
+**The name.** The app is the Blue Economy Assistant, and so is the chat model it recommends (the `gemma4`
+family) in the menu at the top; point at the name to see the model. With several sizes installed, they are
+labelled Fast (`e2b`), Balanced (`e4b`) and Thorough (`26b`). Other models you downloaded yourself are listed
+under their own names. The folder, the download files and the code keep the technical name `local-rag`, so
+upgrades and links keep working.
 
 **Updating to a new version:** unzip the new version next to the old one, then move your own collections, plus
 `chats.sqlite` and `notebooks.sqlite`, from the old folder's `collections` folder into the new one (keep the new
@@ -183,8 +192,8 @@ landed value"), and check the `WHERE` line. A bigger chat model (on an Apple-sil
 ## Which model, on which computer
 
 Two models run on your computer: a small **search model** (`embeddinggemma`) that turns text into vectors, and a
-**chat model** that writes the answers. The app suggests a chat model that fits your memory; you can switch in the
-menu at the top.
+**chat model** that writes the answers, shown in the app as the Blue Economy Assistant. The app suggests a chat
+model that fits your memory; you can switch in the menu at the top.
 
 | your computer | chat model | download |
 |---|---|---|

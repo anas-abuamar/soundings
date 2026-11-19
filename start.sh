@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Local RAG: one-click start for Mac and Linux (on a Mac, double-click start.command, which runs this file).
+# Blue Economy Assistant: one-click start for Mac and Linux (on a Mac, double-click start.command, which runs this file).
 # The first run sets up Python 3.12 and four small packages inside this folder (.venv/, plus .uv/ if you do not
 # already have uv, a Python manager). Delete the folder and it is all gone. Then it opens the app in your browser.
 # The app starts Ollama, which runs the models; if this computer has none, it downloads the official build from

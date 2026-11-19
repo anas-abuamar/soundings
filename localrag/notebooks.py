@@ -168,19 +168,27 @@ def _heading(note):
     return note["title"] or note["meta"].get("question") or ("Answer" if note["kind"] == "answer" else "Note")
 
 
+ASSISTANT = "Blue Economy Assistant"
+
+
+def _date(iso):
+    d = dt.date.fromisoformat(iso[:10])
+    return f"{d.day} {d:%B %Y}"
+
+
 def _about(note):
-    """One line on where an answer came from."""
+    """One line on where an answer came from: its collections, how it was answered and when."""
     m = note["meta"]
     bits = []
     if m.get("collections"):
-        bits.append("from " + ", ".join(m["collections"]))
-    if m.get("model"):
-        bits.append(f"written by {m['model']}")
+        bits.append(", ".join(m["collections"]))
     if m.get("route") == "tables":
-        bits.append("answered with SQL")
+        bits.append("SQL query")
+    elif m.get("route") == "tool":
+        bits.append("paper tool")
     if m.get("created"):
-        bits.append(m["created"][:10])
-    return "Answer " + ", ".join(bits) + "." if bits else ""
+        bits.append(_date(m["created"]))
+    return " · ".join(bits)
 
 
 def _result_rows(sql):
@@ -198,10 +206,13 @@ def _source_line(s):
     return f"[{s['n']}] {s['file']}{where}{coll_name}"
 
 
+def _prepared():
+    return f"Prepared with the {ASSISTANT}, Bigelow Laboratory for Ocean Sciences, {_date(dt.date.today().isoformat())}. " \
+           "Each answer lists the sources it draws on."
+
+
 def to_markdown(nb, images):
-    out = [f"# {nb['title']}", "",
-           f"_Exported from Local RAG on {dt.date.today().isoformat()}. Answers were written by a model from the "
-           f"sources listed under each one: check them against those sources._", ""]
+    out = [f"# {nb['title']}", "", f"_{_prepared()}_", ""]
     for note in nb["notes"]:
         m = note["meta"]
         out += [f"## {_heading(note)}", ""]
@@ -230,8 +241,7 @@ def to_docx(nb, images):
     if WORDMARK.exists():
         doc.image(WORDMARK.read_bytes(), max_width_px=250, align="left", space_after=280)
     doc.title(nb["title"])
-    doc.note(f"Exported from Local RAG on {dt.date.today().isoformat()}. Answers were written by a model from the "
-             f"sources listed under each one: check them against those sources.")
+    doc.note(_prepared())
     for note in nb["notes"]:
         m = note["meta"]
         doc.heading(_heading(note), 1)
