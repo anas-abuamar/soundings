@@ -51,7 +51,7 @@ new file can be asked about right after the index update.
 
 ---
 
-## Start in three steps
+## Start in two steps
 
 **Get it.** Lab members download the newest `local-rag-<version>-lab.zip` from the **Releases** page of the
 private GitHub repository, under **Assets** (ask for access if you cannot see it: you need a GitHub account and an
@@ -64,12 +64,22 @@ cloud-synced folder, because the indexes can be large and change often). You get
    right-click `start.command`, choose **Open**, then **Open** again. On macOS 15 (Sequoia) or later there is no
    such choice: click **Done**, open **System Settings → Privacy & Security**, scroll down and click **Open Anyway**
    next to `start.command`. On Windows choose **More info**, then **Run anyway**. Only the first time.
-2. **The app starts Ollama**, which runs the models. If this computer has none, it downloads the official build
-   from GitHub into this folder (`.ollama/`) and checks it against its published checksum: 187 MB on a Mac,
-   1.6 GB on Windows (it includes the graphics-card drivers). Nothing is installed system-wide. If you already use
-   Ollama, it uses yours. On Linux, install Ollama first: `curl -fsSL https://ollama.com/install.sh | sh`.
-3. **Click "Download"** in the yellow bar: the search model (`embeddinggemma`, 620 MB) and a chat model that
-   suits your computer (4.6 to 19 GB). This happens once.
+2. **Wait for the one-time setup.** Everything the assistant needs downloads by itself, one item after another,
+   with a checklist at the top of the page; there is nothing to click. Keep the page open.
+   - **Ollama**, which runs the models. If you already use Ollama, the app uses yours. If this computer has none,
+     the app downloads the official build from GitHub into this folder (`.ollama/`) and checks it against its
+     published checksum: 187 MB on a Mac, 1.6 GB on Windows (it includes the graphics-card drivers). Nothing is
+     installed system-wide. On Linux, install Ollama first: `curl -fsSL https://ollama.com/install.sh | sh`.
+   - **The search model** (`embeddinggemma`, 620 MB) and **a chat model that suits your computer** (4.6 GB on
+     most laptops, up to 19 GB on a large Apple-silicon Mac; see [Which model](#which-model-on-which-computer)).
+
+   Rather not download a language model? Click **Use an online service instead** in the checklist (see
+   [An online service](#an-online-service-instead-of-a-model-on-this-computer)): then only the search model
+   comes down. It checks for free disk space before it starts. On a fast connection it all takes a few minutes (in a test in
+   December 2026, the 5.2 GB of models took 3.5 minutes). If your own Ollama is too old for these models, and the app
+   started it, the app switches to its own newer copy by itself.
+
+![The one-time setup: Ollama and the search model are done, the language model is downloading](docs/screenshots/setup.png)
 
 Then ask. A new chat starts on **Maine Ocean Accounts**, already indexed: try one of the starter questions.
 - **Your own files:** open **Knowledge** in the sidebar and **make a collection**, one per project ("Lobster
@@ -233,12 +243,60 @@ model that fits your memory; you can switch in the menu at the top.
 
 | your computer | chat model | download |
 |---|---|---|
-| Apple-silicon Mac (M1 to M4) with 32 GB or more | `gemma4:26b` | 19 GB |
-| Apple-silicon Mac with 16 GB | `gemma4:e4b` | 6.6 GB |
-| Intel Mac, Windows or Linux laptop without a big graphics card, or 8 GB of memory | `gemma4:e2b` | 4.6 GB |
+| Apple-silicon Mac (M1 to M4) with 32 GB or more | `gemma4:26b` | 16 to 19 GB |
+| Apple-silicon Mac with 16 GB | `gemma4:e4b` | 6.6 to 9.5 GB |
+| Intel Mac, Windows or Linux laptop without a big graphics card, or 8 GB of memory | `gemma4:e2b` | 4.6 GB (up to 7.5 GB on an Apple-silicon Mac) |
 
-A PC with an NVIDIA card with 16 GB or more can run the bigger models too. Download any other model with
-`ollama pull <name>`; it appears in the menu.
+Ollama keeps two builds of each of these models: one for llama.cpp, which every computer can run, and one for MLX,
+Apple's own engine. An Apple-silicon Mac may get the MLX build, hence the ranges.
+
+A PC with an NVIDIA card with 16 GB or more can run the bigger models too.
+
+### Choosing and adding models
+
+Open **Models** in the sidebar (or **Manage models…** at the bottom of the model menu):
+
+- **On this computer** lists every model Ollama has, with its size. **Use** makes a chat model the one that answers;
+  the trash button removes a model to free its space. The search model your collections use cannot be removed.
+- **Download another**: the assistant's other sizes (Fast `gemma4:e2b`, Balanced `gemma4:e4b`, Thorough
+  `gemma4:26b`), marked by whether they suit this computer, or **any model by name**: one from
+  [ollama.com/library](https://ollama.com/library) (`qwen3:8b`), or a GGUF model from Hugging Face
+  (`hf.co/<user>/<repository>`, optionally with `:<quantization>`).
+- **Your own model**: give the full path of a `.gguf` file, such as a model you fine-tuned, and a name. Ollama
+  keeps its own copy (so you need its size in free space once more), and the model appears in the menu. Most
+  fine-tuning tools can save GGUF; llama.cpp's `convert_hf_to_gguf.py` turns a Hugging Face model into one.
+
+Every chat model downloaded or added this way shows in the menu at the top: the assistant's own sizes as **Blue
+Economy Assistant · Fast / Balanced / Thorough**, the rest under **Other models on this computer**. The app's
+prompts were written and tested with `gemma4`; other models work, but check their answers before you rely on them.
+
+![The Models page: the models on this computer, the assistant's three sizes, any model by name, and your own model file](docs/screenshots/models.png)
+
+### An online service instead of a model on this computer
+
+A computer that is too slow for a language model, or has no room for one, can have an online service write the
+answers, with your own API key. On the **Models** page, under **Online service**, pick the service (OpenAI,
+Google Gemini, Anthropic Claude, OpenRouter, or **Other** for anything that speaks the OpenAI API, such as Groq,
+Mistral or a lab server running vLLM), paste your API key and click **Save**. The app checks the key and lists the
+service's models; pick one and **Save** again. It appears in the menu at the top under **Online**, next to the
+models on this computer, and you can switch between them per question.
+
+![The Online service card on the Models page: service, address, API key and model](docs/screenshots/online.png)
+
+- **What leaves the computer:** each question, and the passages or table rows found for it, go to the service,
+  which may keep or charge for them under its own terms. Your files, the index and the search model stay here, so
+  Ollama and the 620 MB search model are still needed. The line under the app's name says **Answers from
+  <service>** while an online model is chosen.
+- **What never leaves:** a collection marked **Keep on this computer** (in its Settings) is never sent; asking it
+  with an online model is refused. The ready-made Maine Ocean Accounts collection is always marked, because it
+  holds NOEP data shared with the lab only.
+- **The key** is kept in `collections/online.json`, readable only by your user account, and is never shown again
+  (only its last four characters). Or set `LOCALRAG_ONLINE_KEY` in the environment instead. **Forget this service**
+  deletes it.
+- **Command line:** `./rag ask papers "X?" --model online:<model>`.
+- Only an OpenAI-compatible service on this computer has been tried so far (December 2026); the app retries
+  without settings a service refuses (temperature, `max_tokens`, JSON schemas), but a real service may still
+  behave differently: report one that does.
 
 **Speed, measured on a 2018 Intel MacBook Pro (6-core i7, 32 GB, no usable GPU)**, the slowest kind of machine
 this is meant for:
@@ -259,7 +317,10 @@ faster at both steps.
 
 - The app listens only to this computer (`127.0.0.1`), and each start makes a random key that only its own page
   knows, so other websites open in your browser cannot reach it.
-- The models run in Ollama on this computer. Your files, questions and answers do not leave it.
+- The models run in Ollama on this computer. Your files, questions and answers do not leave it, unless you choose
+  an online model: then each question, with the passages or table rows found for it, goes to that service (see
+  [An online service](#an-online-service-instead-of-a-model-on-this-computer)). Collections marked **Keep on this
+  computer**, and the Maine Ocean Accounts collection, are never sent.
 - Each collection is one folder in `collections/`: `files/` (copies of dropped files), `index.sqlite` (the
   passages and their vectors) and `settings.json`. **The index contains the text of your files**, so treat it
   like the files themselves. Deleting a collection in the app deletes that folder; linked folders and databases
@@ -358,7 +419,8 @@ for event in c.ask("..."):            # what the app streams: stage, route, sour
 Only new or changed files are re-read (the index keeps each file's size, date and checksum). Changing the search
 model rebuilds the index, because vectors from different models cannot be compared.
 
-**Another model server.** LM Studio or a llama.cpp server works too: set `"server": "openai"` and
+**Another model server.** For an online service with a key, use the Models page (above). LM Studio or a
+llama.cpp server on this computer works too, for search and answers: set `"server": "openai"` and
 `"base_url": "http://localhost:1234"` in the collection's `settings.json`.
 
 **Tests:** `uv run pytest -q` (about 12 s; a fake model stands in for Ollama).
@@ -379,6 +441,8 @@ because it holds NOEP data.
 
 | you see | do this |
 |---|---|
+| "The setup stopped": not enough free disk space | free up the space it names, then click **Try again**. The models are kept in `~/.ollama/models` |
+| "needs a newer Ollama than the one on this computer" | your own Ollama is too old for the model. Update it from ollama.com/download (the Ollama app can update itself from its menu), then click **Try again** |
 | red bar "Ollama is not running" | click **Try again**. If it still fails, the bar says why: no internet for the first download, or (on Linux) Ollama is not installed. You can also open the Ollama app yourself |
 | the Ollama download is slow on Windows | it is 1.6 GB once (it includes graphics-card drivers). If you already have Ollama installed, the app uses it instead |
 | a file marked **problem** | the note under it says why: often a password-protected or damaged file |

@@ -90,7 +90,8 @@ def main():
     (root / "pack.json").write_text(json.dumps({
         "name": NAME, "source": "maine-ocean-accounts-db", "commit": commit,
         "built": dt.date.today().isoformat(), "files": len(s["files"]), "passages": s["chunks"],
-        "tables": s["tables"], "note": "Holds NOEP (E16) tables: share only inside the lab."}, indent=2))
+        "tables": s["tables"], "note": "Holds NOEP (E16) tables: share only inside the lab.",
+        "local_only": True}, indent=2))  # so the app never sends its passages to an online service
     con = sqlite3.connect(c.index_path)  # fold the write-ahead log into the index so it ships as one file
     con.execute("PRAGMA wal_checkpoint(TRUNCATE)")
     con.close()

@@ -101,6 +101,19 @@ code { font-family: var(--mono); font-size: 0.88em; background: var(--sunken); p
 .banner.bad { background: var(--bad-soft); }
 .banner .grow { flex: 1 1 280px; }
 progress { width: 100%; height: 6px; accent-color: var(--accent); }
+.form-grid { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 12px; align-items: center; font-size: 14px; }
+.form-grid .btns { grid-column: 2; display: flex; gap: 8px; flex-wrap: wrap; }
+@media (max-width: 640px) { .form-grid { grid-template-columns: minmax(0, 1fr); } .form-grid .btns { grid-column: 1; } }
+.steps { list-style: none; margin: 8px 0 2px; padding: 0; display: grid; gap: 7px; }
+.steps li { display: flex; gap: 9px; align-items: flex-start; }
+.steps .mark { flex: none; width: 18px; height: 18px; margin-top: 1px; border-radius: 50%; border: 1.5px solid var(--faint); display: grid; place-items: center; }
+.steps .done .mark { background: var(--ok); border-color: var(--ok); color: var(--surface); }
+.steps .done .mark svg.i { width: 12px; height: 12px; stroke-width: 3; }
+.steps .now .mark { border-color: var(--accent); border-top-color: transparent; animation: spin 1s linear infinite; }
+.steps .now { font-weight: 600; }
+.steps .now .muted { font-weight: 400; }
+.steps .wait { color: var(--muted); }
+@keyframes spin { to { transform: rotate(360deg); } }
 
 /* chat */
 .thread { flex: 1; overflow-y: auto; padding: 8px 16px 24px; scroll-behavior: smooth; }
@@ -337,6 +350,7 @@ details > summary { cursor: pointer; }
       <a class="side-link" href="#/" data-new-chat><span data-icon="plus"></span>New chat</a>
       <a class="side-link" href="#/knowledge" id="kbLink"><span data-icon="db"></span>Knowledge</a>
       <a class="side-link" href="#/notebooks" id="nbLink"><span data-icon="book"></span>Notebooks</a>
+      <a class="side-link" href="#/models" id="mdLink"><span data-icon="chip"></span>Models</a>
     </nav>
     <div class="chats" id="chatList" aria-label="Chats"></div>
     <div class="side-foot">
@@ -386,6 +400,7 @@ const P = {
   chart: '<path d="M4.5 4.5v15h15"/><path d="M8 15l3.5-4.5 3 2.5 4.5-6"/>', table: '<rect x="4" y="5" width="16" height="14" rx="2"/><path d="M4 10h16M10 10v9"/>',
   arrowUp: '<path d="M12 18.5v-13M7 10.5l5-5 5 5"/>', arrowDown: '<path d="M12 5.5v13M7 13.5l5 5 5-5"/>',
   download: '<path d="M12 4.5v11M7.5 11l4.5 4.5 4.5-4.5M5 19.5h14"/>',
+  chip: '<rect x="6.5" y="6.5" width="11" height="11" rx="2"/><path d="M9.5 3.5v3M14.5 3.5v3M9.5 17.5v3M14.5 17.5v3M3.5 9.5h3M3.5 14.5h3M17.5 9.5h3M17.5 14.5h3"/>',
 };
 const icon = (n) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${P[n] || ""}</svg>`;
 const logo = () => '<img src="/brand/badge.png" alt="">';  // Bigelow Laboratory's round badge
@@ -432,27 +447,47 @@ function toast(html, ms = 4500) {
 }
 
 const SETTING_UP = ["checking", "downloading", "starting"];
+const MANAGE = "#manage";  // the picker's last entry opens the Models page
 async function refreshStatus() {
+  const before = S.status;
   try { S.status = await api("/api/status"); } catch (e) { S.status = { server: false, error: e.message, chat_models: [], installed: [], pulls: {}, ollama: { state: "error", message: e.message } }; }
   const st = S.status, o = st.ollama || {};
   $("serverPill").innerHTML = st.server ? '<span class="dot ok"></span><span>Assistant ready</span>'
     : SETTING_UP.includes(o.state) ? '<span class="dot"></span><span>Starting the assistant…</span>'
     : '<span class="dot bad"></span><span>Assistant offline</span>';
   $("serverPill").title = st.server ? "Ollama is running the models on this computer" : o.message || "";
-  const models = st.chat_models, labels = modelLabels(models, st.recommended);
-  const want = [S.model, st.recommended].find((m) => m && models.includes(m)) || models.find((m) => isAssistant(m)) || models[0] || "";
+  const local = st.chat_models, labels = modelLabels(local, st.recommended), net = st.online?.models || [];
+  const models = [...local, ...net];
+  const want = [S.model, st.recommended].find((m) => m && models.includes(m)) || local.find((m) => isAssistant(m)) || models[0] || "";
   S.model = want;
-  const opt = (m) => `<option value="${esc(m)}" title="Language model: ${esc(m)}" ${m === want ? "selected" : ""}>${esc(labels[m] || m)}</option>`;
-  const own = models.filter(isAssistant), other = models.filter((m) => !isAssistant(m));
-  $("modelSelect").innerHTML = !models.length ? `<option value="">${ASSISTANT}</option>`
-    : own.map(opt).join("") + (other.length ? `<optgroup label="Other models on this computer">${other.map(opt).join("")}</optgroup>` : "");
-  $("modelSelect").disabled = models.length < 2;
+  const opt = (m) => `<option value="${esc(m)}" title="Language model: ${esc(m)}" ${m === want ? "selected" : ""}>${esc(labels[m] || modelName(m))}</option>`;
+  const own = local.filter(isAssistant), other = local.filter((m) => !isAssistant(m));
+  $("modelSelect").innerHTML = (!models.length ? `<option value="">${ASSISTANT}</option>`
+    : own.map(opt).join("") + (other.length ? `<optgroup label="Other models on this computer">${other.map(opt).join("")}</optgroup>` : "")
+      + (net.length ? `<optgroup label="Online: ${esc(st.online.host)}">${net.map(opt).join("")}</optgroup>` : ""))
+    + (st.server ? `<option disabled>──────────</option><option value="${MANAGE}">Manage models…</option>` : "");
+  $("modelSelect").disabled = !st.server;
   sizeModelPick();
+  whereAnswersCome();
   renderBanners();
+  // a download or model file finished: show it, and tell the person when the first-time setup is done
+  const finished = Object.keys(st.pulls || {}).some((m) => before?.pulls?.[m]?.state === "running" && st.pulls[m].state !== "running");
+  if (finished || (before && before.server !== st.server)) renderModels();
+  else renderModelProgress();
+  if (before?.setup?.state === "running" && st.setup?.state === "done" && S.setupShown) { S.setupShown = false; toast("<b>The assistant is ready.</b> Ask a question to begin.", 6000); }
   clearTimeout(S.statusTimer);
-  if (Object.values(st.pulls || {}).some((p) => p.state === "running") || (!st.server && SETTING_UP.includes(o.state))) S.statusTimer = setTimeout(refreshStatus, 1000);
+  if (Object.values(st.pulls || {}).some((p) => p.state === "running") || st.setup?.state === "running" || (!st.server && SETTING_UP.includes(o.state))) S.statusTimer = setTimeout(refreshStatus, 1000);
 }
-$("modelSelect").onchange = (e) => { S.model = e.target.value; store.set("localrag.model", S.model); sizeModelPick(); };
+$("modelSelect").onchange = (e) => {
+  if (e.target.value === MANAGE) { e.target.value = S.model; location.hash = "#/models"; return; }
+  S.model = e.target.value; store.set("localrag.model", S.model); sizeModelPick(); whereAnswersCome();
+};
+const isOnline = (m) => String(m || "").startsWith("online:");
+const modelName = (m) => isOnline(m) ? `${m.slice(7)} · online` : String(m).replace(/:latest$/, "");
+function whereAnswersCome() {  // the line under the app's name says when answers come from an online service
+  const sub = document.querySelector(".app-name span");
+  sub.textContent = isOnline(S.model) ? `Answers from ${S.status?.online?.host || "an online service"}` : "Runs privately on this computer";
+}
 // The app's own model family (the one it recommends and downloads, gemma4) is shown as the Blue Economy Assistant;
 // with several sizes installed each gets a speed label (e2b Fast, e4b Balanced, 26b Thorough). Other models someone
 // installed keep their own names. The model's real name stays in the tooltip.
@@ -474,39 +509,202 @@ function sizeModelPick() {  // a select is as wide as its longest option; fit it
   probe.remove();
 }
 
+const pullNote = (p) => esc(p.status === "downloading" ? `${fmtSize(p.completed)} of ${fmtSize(p.total)}` : p.status);
 const hasModel = (name) => S.status.installed.some((m) => m === name || m === name + ":latest");
 const pct = (a, b) => (b ? Math.round((100 * a) / b) : 0);
 function pullBanner(model, size, why, what) {
   const p = S.status.pulls?.[model];
-  if (p?.state === "running") return `<div class="banner"><div class="grow"><b>Downloading the ${what}…</b> <span class="muted small">${esc(model)}: ${esc(p.status)}</span><progress max="100" value="${pct(p.completed, p.total)}"></progress></div></div>`;
+  if (p?.state === "running") return `<div class="banner"><div class="grow"><b>Downloading the ${what}…</b> <span class="muted small">${esc(model)}: ${pullNote(p)}</span><progress max="100" value="${pct(p.completed, p.total)}"></progress></div></div>`;
   const err = p?.state === "error" ? `<div class="small err">${esc(p.status)}</div>` : "";
   return `<div class="banner"><div class="grow">${why}${err}</div><button class="btn primary" data-pull="${esc(model)}">Download (${esc(size)})</button></div>`;
 }
+// The first-time setup, as a checklist: Ollama, then the search model, then a language model. The server downloads
+// them one after another by itself; this only shows how far it has got.
+function setupBanner(st) {
+  const o = st.ollama || {}, su = st.setup || {};
+  const plan = (su.models?.length ? su.models : [st.embed_model, st.recommended]).filter((m) => m === st.embed_model || !st.online?.models?.length);
+  const step = (s, text, more = "") => `<li class="${s}"><span class="mark">${s === "done" ? icon("check") : ""}</span><div class="grow">${text}${more}</div></li>`;
+  const bar = (a, b, note) => ` <span class="muted small">${note}</span><progress max="100" value="${pct(a, b)}"></progress>`;
+  const steps = [st.server ? step("done", "Ollama, which runs the models")
+    : step("now", "Ollama, which runs the models", o.state === "downloading" ? bar(o.done, o.total, `${fmtSize(o.done)} of ${fmtSize(o.total)}`) : ` <span class="muted small">${esc(o.message)}…</span>`)];
+  for (const m of plan) {
+    const p = st.pulls?.[m], size = st.sizes?.[m] ? `, ${st.sizes[m]}` : "";
+    const text = `${m === st.embed_model ? "The search model" : "The language model"} <span class="muted small">(${esc(m)}${esc(size)})</span>`;
+    const instead = m !== st.embed_model ? ` <a class="small" href="#/models">Use an online service instead</a>` : "";
+    steps.push(hasModel(m) || p?.state === "done" ? step("done", text) : p?.state === "running" ? step("now", text + instead, bar(p.completed, p.total, pullNote(p))) : step("wait", text + instead));
+  }
+  return `<div class="banner"><div class="grow"><b>Setting up the assistant (one time).</b> Everything downloads by itself; keep this page open. <ul class="steps">${steps.join("")}</ul></div></div>`;
+}
 function renderBanners() {
-  const st = S.status, o = st.ollama || {}, out = [];
-  if (!st.server) {
-    if (o.state === "downloading") out.push(`<div class="banner"><div class="grow"><b>Setting up the assistant (one time).</b> Downloading Ollama, which runs the models. <span class="muted small">From ${esc(o.source)}: ${fmtSize(o.done)} of ${fmtSize(o.total)}</span><progress max="100" value="${pct(o.done, o.total)}"></progress></div></div>`);
-    else if (SETTING_UP.includes(o.state)) out.push(`<div class="banner"><div class="grow"><b>${esc(o.message)}…</b></div></div>`);
+  const st = S.status, o = st.ollama || {}, su = st.setup || {}, out = [];
+  const firstRun = o.state === "downloading" || (su.state === "running" && (su.models?.length || S.setupShown));
+  if (su.state === "error") {
+    out.push(`<div class="banner bad"><div class="grow"><b>The setup stopped.</b> ${esc(su.message)}</div><button class="btn" data-start-ollama>Try again</button></div>`);
+  } else if (firstRun) {
+    S.setupShown = true;
+    out.push(setupBanner(st));
+  } else if (!st.server) {
+    if (SETTING_UP.includes(o.state) || su.state === "running") out.push(`<div class="banner"><div class="grow"><b>${esc(o.message || "Starting")}…</b></div></div>`);
     else out.push(`<div class="banner bad"><div class="grow"><b>The assistant is offline.</b> ${esc(o.message && o.state === "error" ? o.message : "Ollama, which runs the models, is not running.")}</div><button class="btn" data-start-ollama>Try again</button></div>`);
-  } else {
-    const needEmbed = !hasModel(st.embed_model), needChat = !st.chat_models.length;
-    const pulling = Object.values(st.pulls || {}).some((p) => p.state === "running");
-    if (needEmbed && needChat && !pulling)
-      out.push(`<div class="banner"><div class="grow"><b>One-time setup: download the assistant's two models.</b> A search model finds the relevant passages and a language model writes the answers. Both run on this computer. <span class="muted small">${esc(st.embed_model)} (620 MB) and ${esc(st.recommended)} (${esc(st.recommended_size)}, sized for this computer's ${st.ram_gb} GB of memory).</span></div><button class="btn primary" data-pull-both>Download</button></div>`);
-    else {
-      if (needEmbed) out.push(pullBanner(st.embed_model, "about 620 MB", "<b>One-time setup: download the search model.</b> It finds the passages that answer a question.", "search model"));
-      if (needChat) out.push(pullBanner(st.recommended, st.recommended_size, `<b>One-time setup: download the language model.</b> It writes the answers. <span class="muted small">${esc(st.recommended)} is sized for this computer's ${st.ram_gb} GB of memory.</span>`, "language model"));
-    }
+  } else if (su.state !== "running") {  // set up before, but a model has gone since (or another model server is used)
+    const needEmbed = !hasModel(st.embed_model), needChat = !st.chat_models.length && !st.online?.models?.length;
+    if (needEmbed) out.push(pullBanner(st.embed_model, st.sizes?.[st.embed_model] || "about 620 MB", "<b>Download the search model.</b> It finds the passages that answer a question.", "search model"));
+    if (needChat) out.push(pullBanner(st.recommended, st.recommended_size, `<b>Download a language model.</b> It writes the answers. <span class="muted small">${esc(st.recommended)} is sized for this computer's ${st.ram_gb} GB of memory; <a href="#/models">see all models</a>.</span>`, "language model"));
   }
   $("banners").innerHTML = out.join("");
 }
 $("banners").onclick = async (e) => {
-  const pull = e.target.closest("[data-pull]"), both = e.target.closest("[data-pull-both]");
-  const models = both ? [S.status.embed_model, S.status.recommended] : pull ? [pull.dataset.pull] : [];
-  for (const model of models) { try { await api("/api/pull", { model }); } catch (err) { alert(err.message); } }
-  if (models.length) setTimeout(refreshStatus, 400);
-  if (e.target.closest("[data-start-ollama]")) { await api("/api/ollama/start", {}).catch(() => {}); setTimeout(refreshStatus, 300); }
+  const pull = e.target.closest("[data-pull]");
+  if (pull) { try { await api("/api/pull", { model: pull.dataset.pull }); } catch (err) { alert(err.message); } setTimeout(refreshStatus, 400); }
+  if (e.target.closest("[data-start-ollama]")) { await api("/api/setup", {}).catch(() => {}); setTimeout(refreshStatus, 300); }
 };
+
+// ---------- models ----------
+// Which models are on this computer, the assistant's other sizes, any other model by name, and a model file of your
+// own. Downloads and added files run on the server; refreshStatus keeps their progress here up to date.
+const TIER_NOTE = { Fast: "Runs on any computer.", Balanced: "Best with an Apple-silicon Mac with 16 GB of memory, or a PC with a graphics card.",
+                    Thorough: "Best with an Apple-silicon Mac with 32 GB of memory or more, or a PC with a big graphics card." };
+function showModels() {
+  $("view").dataset.collection = "";
+  const other = S.status?.model_server && S.status.model_server !== "ollama";
+  $("view").innerHTML = `<div class="page"><div class="page-inner">
+    <div><h1>Models</h1><p class="muted">The models run on this computer. A language model writes the answers and a search model finds the passages. Choose the language model in the menu at the top of the page.</p></div>
+    <div class="card"><h2>On this computer</h2><ul class="list" id="mdList"><li class="muted">Looking…</li></ul><div class="msgline" id="mdListMsg"></div></div>
+    <div class="card"><h2>Online service</h2>
+      <div class="muted small">A model on an online service, used with your own API key, can write the answers instead: no large download, and quick answers on any computer. The search model still runs here, so your files and the index stay on this computer, but each question sends the question, and the passages or table rows found for it, to the service, which may charge for it. Collections marked to stay on this computer are never sent.</div>
+      <ul class="list" id="mdOnList"></ul>
+      <form class="form-grid" id="mdOnForm" autocomplete="off">
+        <label for="mdOnProvider">Service</label><select class="field" id="mdOnProvider">${PROVIDERS.map(([n, u]) => `<option value="${esc(u)}">${esc(n)}</option>`).join("")}</select>
+        <label for="mdOnUrl">Address</label><input class="field" id="mdOnUrl" placeholder="https://api.example.com/v1">
+        <label for="mdOnKey">API key</label><input class="field" id="mdOnKey" type="password" placeholder="Paste the key the service gave you">
+        <label for="mdOnModel">Model</label><input class="field" id="mdOnModel" list="mdOnOffered" placeholder="Save first to list the service's models"><datalist id="mdOnOffered"></datalist>
+        <span class="btns"><button class="btn primary" type="submit">Save</button><button class="btn danger" type="button" id="mdOnForget" style="display:none">Forget this service</button></span>
+      </form>
+      <div class="msgline" id="mdOnMsg"></div>
+    </div>
+    ${other ? `<div class="card"><p class="muted">This app is set to use another model server. Download and remove its models in that server's own app.</p></div>` : `
+    <div class="card"><h2>Download another</h2>
+      <div class="muted small">The assistant comes in three sizes. A bigger one writes better answers but needs more memory and is slower.</div>
+      <ul class="list" id="mdSizes"></ul>
+      <form class="row" id="mdPullForm"><input class="field" id="mdPullName" placeholder="Any model by name: qwen3:8b, or hf.co/user/model-GGUF" aria-label="Model to download"><button class="btn" type="submit">${icon("download")}Download</button></form>
+      <div class="muted small">Names come from <a href="https://ollama.com/library" target="_blank" rel="noopener">ollama.com/library</a>, or Hugging Face for any model saved as GGUF.</div>
+      <div class="msgline" id="mdPullMsg"></div>
+    </div>
+    <div class="card"><h2>Your own model</h2>
+      <div class="muted small">A model you trained or fine-tuned, saved as a GGUF file. Ollama keeps its own copy, and the model then appears in the menu.</div>
+      <form class="row" id="mdAddForm"><input class="field" id="mdPath" placeholder="Full path, like /Users/you/models/my-model.gguf" aria-label="Path to the GGUF file"><input class="field" id="mdName" placeholder="Name (optional)" aria-label="Name for the model" style="flex:0 1 180px"><button class="btn" type="submit">${icon("plus")}Add</button></form>
+      <div class="msgline" id="mdAddMsg"></div>
+    </div>`}
+    <div id="mdProgress" style="display:grid;gap:10px"></div>
+  </div></div>`;
+  const say = (id, text, bad) => { $(id).className = "msgline" + (bad ? " bad" : ""); $(id).textContent = text; };
+  if (!other) {
+    $("mdPullForm").onsubmit = async (e) => {
+      e.preventDefault();
+      const model = $("mdPullName").value.trim();
+      if (!model) return;
+      try { await api("/api/pull", { model }); $("mdPullName").value = ""; say("mdPullMsg", ""); refreshStatus(); }
+      catch (err) { say("mdPullMsg", err.message, true); }
+    };
+    $("mdAddForm").onsubmit = async (e) => {
+      e.preventDefault();
+      const path = $("mdPath").value.trim();
+      if (!path) return;
+      try { const r = await api("/api/models/add", { path, name: $("mdName").value.trim() }); $("mdPath").value = $("mdName").value = ""; S.adding = r.name; say("mdAddMsg", `Adding it as ${r.name}…`); refreshStatus(); }
+      catch (err) { say("mdAddMsg", err.message, true); }
+    };
+  }
+  wireOnline(say);
+  $("view").querySelector(".page-inner").onclick = async (e) => {
+    const use = e.target.closest("[data-use]"), rm = e.target.closest("[data-rm]"), get = e.target.closest("[data-get]");
+    if (use) { S.model = use.dataset.use; store.set("localrag.model", S.model); await refreshStatus(); renderModels(); renderOnline(); }
+    if (get) { try { await api("/api/pull", { model: get.dataset.get }); refreshStatus(); } catch (err) { say("mdPullMsg", err.message, true); } }
+    if (rm && confirm(`Remove ${rm.dataset.rm} from this computer? This frees ${rm.dataset.size || "its space"}. You can download it again later.`)) {
+      try { await api("/api/models/delete", { model: rm.dataset.rm }); say("mdListMsg", ""); await refreshStatus(); renderModels(); }
+      catch (err) { say("mdListMsg", err.message, true); }
+    }
+  };
+  renderModels();
+}
+const paramsText = (p) => {  // "4.6B" -> "4.6 billion parameters", "307.58M" -> "308 million parameters"
+  const m = /^([\d.]+)\s*([BM])$/i.exec(p || "");
+  return !m ? p || "" : `${+m[1] >= 100 ? Math.round(+m[1]) : +(+m[1]).toPrecision(2)} ${m[2].toUpperCase() === "B" ? "billion" : "million"} parameters`;
+};
+// The online service: the address and key are saved on the server (never shown again, only the key's last four
+// characters); saving checks the key and lists the service's models for the Model box.
+const PROVIDERS = [["OpenAI", "https://api.openai.com/v1"], ["Google Gemini", "https://generativelanguage.googleapis.com/v1beta/openai"],
+                   ["Anthropic Claude", "https://api.anthropic.com/v1"], ["OpenRouter", "https://openrouter.ai/api/v1"], ["Other (speaks the OpenAI API)", ""]];
+function wireOnline(say) {
+  const on = S.status?.online || {};
+  const known = PROVIDERS.find(([, u]) => u && u === on.base_url);
+  $("mdOnProvider").value = known ? known[1] : on.base_url ? "" : PROVIDERS[0][1];
+  $("mdOnUrl").value = on.base_url || $("mdOnProvider").value;
+  $("mdOnProvider").onchange = (e) => { $("mdOnUrl").value = e.target.value; $("mdOnUrl").focus(); };
+  renderOnline();
+  if (on.base_url) api("/api/online/offered").then((r) => { $("mdOnOffered").innerHTML = r.offered.map((m) => `<option value="${esc(m)}">`).join(""); }).catch(() => {});
+  $("mdOnForm").onsubmit = async (e) => {
+    e.preventDefault();
+    const add = $("mdOnModel").value.trim(), had = (S.status?.online?.models || []).map((m) => m.slice(7));
+    say("mdOnMsg", "Checking the key with the service…");
+    try {
+      const r = await api("/api/online", { base_url: $("mdOnUrl").value.trim(), api_key: $("mdOnKey").value.trim(), models: add ? [...had, add] : had });
+      $("mdOnKey").value = $("mdOnModel").value = "";
+      $("mdOnOffered").innerHTML = (r.offered || []).map((m) => `<option value="${esc(m)}">`).join("");
+      if (add) { S.model = "online:" + add; store.set("localrag.model", S.model); }
+      say("mdOnMsg", add ? `Saved. Answers now come from ${add} on ${r.host}; switch back in the menu at the top.`
+        : r.offered?.length ? `Connected to ${r.host}. Choose one of its ${r.offered.length} models in the Model box, then Save.` : `Saved. Type the name of a model ${r.host} offers, then Save.`);
+      await refreshStatus(); renderOnline();
+    } catch (err) { say("mdOnMsg", err.message, true); }
+  };
+  $("mdOnForget").onclick = async () => {
+    if (!confirm(`Forget ${on.host || "this service"} and its API key? Answers then come from the models on this computer.`)) return;
+    try { await api("/api/online/forget", {}); say("mdOnMsg", "Forgotten."); await refreshStatus(); renderOnline(); } catch (err) { say("mdOnMsg", err.message, true); }
+  };
+  $("mdOnList").onclick = async (e) => {
+    const rm = e.target.closest("[data-on-rm]");
+    if (!rm) return;
+    const keep = (S.status.online.models || []).filter((m) => m !== rm.dataset.onRm).map((m) => m.slice(7));
+    try { await api("/api/online", { base_url: S.status.online.base_url, api_key: "", models: keep }); await refreshStatus(); renderOnline(); }
+    catch (err) { say("mdOnMsg", err.message, true); }
+  };
+}
+function renderOnline() {
+  if (!$("mdOnList")) return;
+  const on = S.status?.online || {};
+  $("mdOnKey").placeholder = on.key_set ? `Saved${on.key_hint ? ` (${on.key_hint})` : ""}; paste a new one to replace it` : "Paste the key the service gave you";
+  $("mdOnModel").placeholder = on.base_url ? "Add a model: pick from the list or type its name" : "Save first to list the service's models";
+  $("mdOnForget").style.display = on.base_url ? "" : "none";  // not .hidden: .btn sets its own display
+  $("mdOnList").style.display = on.models?.length ? "" : "none";
+  $("mdOnList").innerHTML = (on.models || []).map((m) => `<li><span class="name">${esc(m.slice(7))}<span class="sub">online · ${esc(on.host)}</span></span>${m === S.model ? '<span class="chip indexed">In use</span>' : `<button class="btn" data-use="${esc(m)}">Use</button>`}<button class="icon-btn" data-on-rm="${esc(m)}" title="Take it off the menu" aria-label="Take ${esc(m.slice(7))} off the menu">${icon("x")}</button></li>`).join("");
+}
+async function renderModels() {
+  if (parseHash().page !== "models" || !$("mdList")) return;
+  renderModelProgress();
+  let list;
+  try { list = await api("/api/models"); } catch (e) { $("mdList").innerHTML = `<li class="err">${esc(e.message)}</li>`; return; }
+  const st = S.status || {}, labels = modelLabels(st.chat_models || [], st.recommended);
+  $("mdList").innerHTML = list.map((m) => {
+    const name = labels[m.name] || m.name.replace(/:latest$/, "");
+    const sub = [labels[m.name] ? m.name : "", m.embed ? "search model" : "language model", paramsText(m.params), m.quant === "unknown" ? "" : m.quant, m.size ? fmtSize(m.size) : ""].filter(Boolean).join(" · ");
+    const act = m.embed ? (m.removable ? "" : '<span class="chip">Used by your collections</span>')
+      : m.name === S.model ? '<span class="chip indexed">In use</span>' : `<button class="btn" data-use="${esc(m.name)}">Use</button>`;
+    const rm = m.removable ? `<button class="icon-btn" data-rm="${esc(m.name)}" data-size="${m.size ? fmtSize(m.size) : ""}" title="Remove from this computer" aria-label="Remove ${esc(m.name)}">${icon("trash")}</button>` : "";
+    return `<li><span class="name">${esc(name)}<span class="sub">${esc(sub)}</span></span>${act}${rm}</li>`;
+  }).join("") || '<li class="muted">No models yet.</li>';
+}
+function renderModelProgress() {
+  if (parseHash().page !== "models" || !$("mdProgress")) return;
+  const st = S.status || {}, pulls = Object.entries(st.pulls || {}).filter(([, p]) => p.state !== "done");
+  if (S.adding && st.pulls?.[S.adding]?.state === "done" && $("mdAddMsg")) { $("mdAddMsg").textContent = `Added ${S.adding}. Choose it in the menu at the top of the page.`; S.adding = null; }
+  if ($("mdSizes")) $("mdSizes").innerHTML = (st.assistant_sizes || []).map((a) => {
+    const have = hasModel(a.model), going = st.pulls?.[a.model]?.state === "running";
+    const sub = `${a.model} · ${a.size} · ${a.suits ? "Suits this computer." : "May be slow on this computer."} ${TIER_NOTE[a.tier] || ""}`;
+    return `<li><span class="name">${ASSISTANT} · ${esc(a.tier)}<span class="sub">${esc(sub)}</span></span>${have ? '<span class="chip indexed">On this computer</span>' : going ? '<span class="chip">Downloading…</span>' : `<button class="btn" data-get="${esc(a.model)}">${icon("download")}Download</button>`}</li>`;
+  }).join("");
+  $("mdProgress").innerHTML = pulls.map(([m, p]) => `<div class="card">${p.state === "running"
+    ? `<div class="small"><b>${esc(m)}</b> <span class="muted">${p.status === "downloading" ? pullNote(p) : `${esc(p.status)}${p.total ? ` · ${fmtSize(p.completed)} of ${fmtSize(p.total)}` : ""}`}</span></div><progress max="100" value="${pct(p.completed, p.total)}"></progress>`
+    : `<div class="small err"><b>${esc(m)}</b> did not finish: ${esc(p.status)}</div>`}</div>`).join("");
+}
 
 async function refreshCollections() { S.collections = await api("/api/collections"); }
 const collectionInfo = (name) => S.collections.find((c) => c.name === name);
@@ -586,6 +784,8 @@ async function route() {
   $("app").classList.remove("open");
   $("kbLink").classList.toggle("on", r.page === "knowledge");
   $("nbLink").classList.toggle("on", r.page === "notebooks");
+  $("mdLink").classList.toggle("on", r.page === "models");
+  if (r.page === "models") { renderChatList(); return showModels(); }
   if (r.page === "knowledge") { renderChatList(); return r.arg ? showCollection(r.arg) : showKnowledge(); }
   if (r.page === "notebooks") { renderChatList(); return r.arg ? showNotebook(r.arg) : showNotebooks(); }
   $("view").dataset.collection = "";
@@ -1073,12 +1273,12 @@ function renderMessage(m, i) {
   if (m.role === "user") return `<div class="msg-user" data-msg="${i}">${esc(m.content)}</div>`;
   const meta = m.meta || {}, ref = `m:${i}`;
   const route = meta.route === "tables" ? '<span class="tag sql">SQL</span>' : meta.route === "documents" ? '<span class="tag">Documents</span>' : meta.route === "tool" ? '<span class="tag tool">Paper tool</span>' : meta.route === "connect" ? '<span class="tag connect">Connect</span>' : "";
-  const head = `<div class="msg-head"><b${meta.model ? ` title="Language model: ${esc(meta.model)}"` : ""}>${ASSISTANT}</b>${meta.model && !isAssistant(meta.model) ? `<span>${esc(meta.model)}</span>` : ""}${route}${meta.stopped ? '<span class="tag stopped">Stopped</span>' : ""}</div>`;
+  const head = `<div class="msg-head"><b${meta.model ? ` title="Language model: ${esc(meta.model)}"` : ""}>${ASSISTANT}</b>${meta.model && !isAssistant(meta.model) ? `<span>${esc(modelName(meta.model))}</span>` : ""}${route}${meta.stopped ? '<span class="tag stopped">Stopped</span>' : ""}</div>`;
   const searched = meta.searched ? `<div class="searched">Searched for: “${esc(meta.searched)}”</div>` : "";
   const notes = (meta.notes || []).map((n) => `<div class="anote">${esc(n)}</div>`).join("");
   let body = "";
   if (m.content) body = `<div class="md">${markdown(m.content)}</div>`;
-  else if (m.live && !meta.error) body = `<div class="thinking"><span class="dots"><i></i><i></i><i></i></span><span>${esc(m.stage || "Searching your files")}… ${m.secs ? m.secs + " s" : ""}${m.secs > 8 ? " (a minute or two on a computer without a GPU)" : ""}</span></div>`;
+  else if (m.live && !meta.error) body = `<div class="thinking"><span class="dots"><i></i><i></i><i></i></span><span>${esc(m.stage || "Searching your files")}… ${m.secs ? m.secs + " s" : ""}${m.secs > 8 ? (isOnline(meta.model || S.model) ? ` (waiting for ${esc(S.status?.online?.host || "the online service")})` : " (a minute or two on a computer without a GPU)") : ""}</span></div>`;
   else if (meta.stopped) body = `<div class="muted small">Stopped before any answer.</div>`;
   const err = meta.error ? `<div class="err">${esc(meta.error)}</div>` : "";
   const acts = m.live ? "" : `<div class="msg-acts">${m.content ? `<button class="icon-btn" data-copy title="Copy answer" aria-label="Copy answer">${icon("copy")}</button>` : ""}${m.id && (m.content || meta.sql) ? `<button class="icon-btn" data-save title="Save to a notebook" aria-label="Save to a notebook">${icon("bookmark")}</button>` : ""}<button class="icon-btn" data-again title="Ask again" aria-label="Ask again">${icon("again")}</button></div>`;
@@ -1582,6 +1782,7 @@ async function showCollection(name) {
         <details class="card" id="settingsBox" ${keep.settings ? "open" : ""}><summary><b>Settings</b></summary><div class="settings">
           <label for="topk">Passages per answer</label><input class="field" id="topk" value="${s.top_k}" style="width:80px">
           <label for="maxrows">Table rows to index for search</label><input class="field" id="maxrows" value="${s.max_rows}" style="width:110px">
+          <label for="localOnly">Keep on this computer</label><span><input type="checkbox" id="localOnly" ${d.local_only ? "checked" : ""} ${d.local_only_fixed ? "disabled" : ""}> <span class="muted small">${d.local_only_fixed ? "It holds data shared with the lab only, so online models never see it." : "Never send its passages to an online service."}</span></span>
           <span>Search model</span><code>${esc(s.embed_model)}</code>
           <span>Stored in</span><code style="overflow-wrap:anywhere">collections/${esc(d.name)}</code>
         </div></details>
@@ -1634,6 +1835,7 @@ function wireCollection(d) {
   };
   const setting = (id, key) => { $(id).onchange = (e) => api(`/api/c/${enc(name)}/settings`, { [key]: parseInt(e.target.value, 10) || 1 }).then(() => showCollection(name)).catch((err) => alert(err.message)); };
   setting("topk", "top_k"); setting("maxrows", "max_rows");
+  $("localOnly").onchange = (e) => api(`/api/c/${enc(name)}/settings`, { local_only: e.target.checked }).then(() => showCollection(name)).catch((err) => alert(err.message));
   $("view").querySelector(".list")?.addEventListener("click", async (e) => {
     const rm = e.target.closest("[data-remove]"), un = e.target.closest("[data-unlink]");
     if (rm) await api(`/api/c/${enc(name)}/remove`, { key: rm.dataset.remove }).catch((err) => alert(err.message));

@@ -5,27 +5,34 @@ Nothing here talks to the internet. The page talks to this server; this server t
 in your browser cannot use the server.
 """
 import json
+import os
 import select
 import secrets
+import shutil
 import socket
 import threading
+import time
 import traceback
 import urllib.parse
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import papers, runtime
+from . import online, papers, runtime
 from .chats import ChatStore
 from .collection import DEFAULTS, Collection, CollectionError, Workspace
-from .models import CancelScope, ModelError, Models, is_embed_model, ram_gb, recommended_chat_model
+from .models import (SIZES_GB, CancelScope, ModelError, Models, assistant_sizes, download_size, gb_label,
+                     is_embed_model, model_name, name_from_file, ram_gb, recommended_chat_model)
 from .notebooks import NotebookStore, decode_images
 
 PAGE = Path(__file__).with_name("web") / "index.html"
 BRAND = Path(__file__).with_name("web") / "brand"  # Bigelow Laboratory's logos, for this lab's own use
 TOKEN = secrets.token_urlsafe(24)
 JOBS = {}    # collection name -> index update progress
-PULLS = {}   # model name -> download progress
+PULLS = {}   # model name -> download progress (also models being added from a file)
+SETUP = {"state": "waiting", "models": [], "message": ""}  # the one-time setup: waiting, running, done, error
+_PULL_SCOPES = {}  # model name -> the CancelScope of its download, so it can be stopped
+_setup_lock = threading.Lock()
 
 
 def _models():
@@ -48,14 +55,119 @@ def run_update(c):
         job.update(state="error", message=f"Unexpected error: {e}")
 
 
-def run_pull(model):
+OLD_OLLAMA = "newer version of Ollama"  # what Ollama says when a model's build is too new for it
+
+
+def run_pull(model, steps=None):
+    """Download a model (or, with steps, add one from a file), keeping its progress in PULLS for the page. If the
+    Ollama this app started is too old for the model, the app's own newer copy takes over and the download restarts."""
     job = PULLS[model] = {"state": "running", "completed": 0, "total": 0, "status": "starting"}
+
+    scope = _PULL_SCOPES[model] = CancelScope()
+
+    def follow(progress):
+        parts = {}  # a model comes in parts ("pulling 6dd7ac24fe13"); show them added up, in bytes
+        for completed, total, status in progress:
+            if status.startswith("pulling ") and total:
+                parts[status] = (completed, total)
+                job.update(completed=sum(c for c, _ in parts.values()), total=sum(t for _, t in parts.values()),
+                           status="downloading")
+            else:
+                job.update(completed=completed or job["completed"], total=total or job["total"], status=status)
     try:
-        for completed, total, status in _models().pull(model):
-            job.update(completed=completed or job["completed"], total=total or job["total"], status=status)
+        scope.__enter__()
+        try:
+            follow(steps or _models().pull(model))
+        except ModelError as e:
+            if steps or OLD_OLLAMA not in str(e):
+                raise
+            job.update(status="this Ollama is too old for the model: switching to the app's own copy")
+            if not runtime.use_own():
+                raise ModelError(f"{model} needs a newer Ollama than the one on this computer "
+                                 f"({runtime.running_version() or 'an old version'}). Update Ollama from "
+                                 "ollama.com/download, then try again.") from None
+            follow(_models().pull(model))
         job["state"] = "done"
     except Exception as e:
-        job.update(state="error", status=str(e))
+        if scope.cancelled:
+            job.update(state="stopped", status="Stopped.")
+        else:
+            job.update(state="error", status=str(e))
+    finally:
+        scope.__exit__()
+
+
+def stop_pull(model):
+    if PULLS.get(model, {}).get("state") == "running" and model in _PULL_SCOPES:
+        _PULL_SCOPES[model].cancel()
+
+
+def models_folder():
+    """The folder Ollama keeps its models in (or the nearest one that exists), to check its free space."""
+    p = Path(os.environ.get("OLLAMA_MODELS") or Path.home() / ".ollama" / "models")
+    while not p.exists() and p != p.parent:
+        p = p.parent
+    return p
+
+
+def check_space(need_gb, what):
+    free = shutil.disk_usage(models_folder()).free / 1e9
+    if need_gb and free < need_gb + 1:  # and keep 1 GB spare
+        raise ModelError(f"Not enough free disk space: {what} about {gb_label(need_gb)}, and this computer has "
+                         f"{gb_label(free)} free. Free up some space, then try again.")
+
+
+def run_setup():
+    """The one-time setup, all in one go: Ollama (downloaded if this computer has none), then the search model and
+    a language model sized for this computer, whichever are missing. Runs when the app starts and when Try again is
+    clicked, and does nothing more once everything is there."""
+    if not _setup_lock.acquire(blocking=False):
+        return  # already running
+    try:
+        SETUP.update(state="running", models=[], message="")
+        if not runtime.ensure():
+            SETUP.update(state="waiting")  # Ollama's own problem is in runtime.STATE, and the page shows it
+            return
+        if DEFAULTS["server"] != "ollama":
+            SETUP.update(state="done")
+            return
+        installed = _models().installed()
+        plan = [] if {DEFAULTS["embed_model"], DEFAULTS["embed_model"] + ":latest"} & set(installed) else [DEFAULTS["embed_model"]]
+        if not [m for m in installed if not is_embed_model(m)] and not online.models():
+            plan.append(recommended_chat_model()[0])
+        SETUP["models"] = plan
+        if plan:
+            check_space(sum(download_size(m)[1] for m in plan), "the models need")
+            print(f"First-time setup: downloading {' and '.join(plan)}. Keep this window open.", flush=True)
+        for model in plan:
+            if model != DEFAULTS["embed_model"] and online.models():
+                continue  # an online service was set up meanwhile: no language model to download
+            if PULLS.get(model, {}).get("state") != "running":  # it may already be downloading
+                run_pull(model)
+            while PULLS[model]["state"] == "running":
+                time.sleep(1)
+            if PULLS[model]["state"] == "stopped":
+                continue
+            if PULLS[model]["state"] == "error":
+                raise ModelError(f"Could not download {model}: {PULLS[model]['status']}")
+        if plan:
+            print("Setup finished: the assistant is ready.", flush=True)
+        SETUP.update(state="done")
+    except ModelError as e:
+        SETUP.update(state="error", message=str(e))
+    except Exception as e:
+        traceback.print_exc()
+        SETUP.update(state="error", message=f"Unexpected error: {e}")
+    finally:
+        _setup_lock.release()
+
+
+def search_models_in_use():
+    return {DEFAULTS["embed_model"]} | {c.settings["embed_model"].removesuffix(":latest") for c in Collection.all()}
+
+
+def start_setup():
+    threading.Thread(target=run_setup, daemon=True).start()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -117,6 +229,17 @@ class Handler(BaseHTTPRequestHandler):
                 return self.wfile.write(body)
             if parts == ["api", "status"]:
                 return self.send_json(status())
+            if parts == ["api", "online"]:
+                return self.send_json(online.public())
+            if parts == ["api", "online", "offered"]:  # the service's models, for the Model box
+                try:
+                    return self.send_json({"offered": online.list_models(online.load()["base_url"], online.load()["api_key"])})
+                except ModelError as e:
+                    return self.send_json({"offered": [], "error": str(e)})
+            if parts == ["api", "models"]:
+                used = search_models_in_use()
+                return self.send_json([{**m, "removable": m["name"].removesuffix(":latest") not in used}
+                                       for m in _models().details()])
             if parts == ["api", "collections"]:
                 return self.send_json([summary(c) for c in Collection.all()])
             if parts == ["api", "chats"]:
@@ -134,7 +257,9 @@ class Handler(BaseHTTPRequestHandler):
                 job = {k: v for k, v in JOBS.get(c.name, {}).items() if k != "stop"}
                 tables = [{"name": t["name"], "rows": t["rows"], "columns": len(t["info"]["columns"]),
                            "file": Path(t["key"]).name} for t in c.tables()]
-                return self.send_json({**c.status(), "job": job, "table_list": tables})
+                fixed = c.local_only and str(c.settings.get("local_only")).lower() not in ("true", "1", "yes")
+                return self.send_json({**c.status(), "job": job, "table_list": tables, "local_only": c.local_only,
+                                       "local_only_fixed": fixed})
             self.send_json({"error": "not found"}, 404)
         except CollectionError as e:
             self.send_json({"error": str(e)}, 400)
@@ -151,16 +276,37 @@ class Handler(BaseHTTPRequestHandler):
             if parts == ["api", "collections"]:
                 c = Collection.create(self.body_json().get("name", ""))
                 return self.send_json({"name": c.name})
-            if parts == ["api", "ollama", "start"]:
-                runtime.ensure_in_background()
+            if parts in (["api", "setup"], ["api", "ollama", "start"]):
+                start_setup()
                 return self.send_json({"ok": True})
             if parts == ["api", "pull"]:
                 model = self.body_json().get("model", "").strip()
-                if not model:
-                    raise CollectionError("Say which model to download.")
+                if not model or any(c.isspace() for c in model):
+                    raise CollectionError("Say which model to download, like qwen3:8b.")
                 if PULLS.get(model, {}).get("state") != "running":
+                    check_space(download_size(model)[1], f"{model} needs")
                     threading.Thread(target=run_pull, args=(model,), daemon=True).start()
                 return self.send_json({"ok": True})
+            if parts == ["api", "models", "delete"]:
+                model = self.body_json().get("model", "")
+                if model.removesuffix(":latest") in search_models_in_use():
+                    raise ModelError("Your collections use this search model to find passages, so it stays.")
+                _models().delete(model)
+                return self.send_json({"ok": True})
+            if parts == ["api", "models", "add"]:
+                return self.add_model(self.body_json())
+            if parts == ["api", "online"]:
+                data = self.body_json()
+                offered = online.save(str(data.get("base_url", "")), str(data.get("api_key", "")),
+                                      [str(m) for m in data.get("models") or []])
+                if online.models() and SETUP["state"] == "running":  # no need to download a language model now
+                    for model in SETUP["models"]:
+                        if model != DEFAULTS["embed_model"]:
+                            stop_pull(model)
+                return self.send_json({**online.public(), "offered": offered})
+            if parts == ["api", "online", "forget"]:
+                online.forget()
+                return self.send_json(online.public())
             if len(parts) == 4 and parts[:2] == ["api", "c"]:
                 return self.collection_action(Collection.open(parts[2]), parts[3], query)
             if parts == ["api", "chats"]:
@@ -182,6 +328,24 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as e:
             traceback.print_exc()
             self.send_json({"error": str(e)}, 500)
+
+    def add_model(self, data):
+        """Add a model file (GGUF) from this computer, under a name of the user's choosing."""
+        path = Path(str(data.get("path", "")).strip().strip('"\'')).expanduser()
+        if not path.is_file():
+            raise ModelError(f"There is no file at {path}. Give the full path to a .gguf file.")
+        if path.suffix.lower() != ".gguf":
+            raise ModelError("Pick a .gguf file: that is the model format Ollama reads. Most fine-tuning tools can "
+                             "save one (llama.cpp's convert_hf_to_gguf.py turns a Hugging Face model into one).")
+        name, installed = model_name(data.get("name") or name_from_file(path)), _models().installed()
+        if name in installed or f"{name}:latest" in installed:
+            raise ModelError(f"A model called {name} is already on this computer. Pick another name.")
+        if PULLS.get(name, {}).get("state") == "running":
+            raise ModelError(f"{name} is already being added.")
+        check_space(path.stat().st_size / 1e9, "the copy Ollama keeps needs")
+        steps = _models().add_file(path, name)
+        threading.Thread(target=run_pull, args=(name, steps), daemon=True).start()
+        return self.send_json({"name": name})
 
     def collection_action(self, c, action, query):
         running = JOBS.get(c.name, {}).get("state") == "running"
@@ -209,7 +373,9 @@ class Handler(BaseHTTPRequestHandler):
             c.delete()
             JOBS.pop(c.name, None)
         elif action == "settings":
-            allowed = {k: data[k] for k in ("chat_model", "top_k", "max_rows", "embed_model") if k in data}
+            allowed = {k: data[k] for k in ("chat_model", "top_k", "max_rows", "embed_model", "local_only") if k in data}
+            if "local_only" in allowed:
+                allowed["local_only"] = bool(allowed["local_only"])
             for k in ("top_k", "max_rows"):
                 if k in allowed:
                     allowed[k] = max(1, int(allowed[k]))
@@ -391,12 +557,15 @@ def _peer_closed(conn):
 
 def summary(c):
     s = c.status()
-    return {"name": c.name, "chunks": s["chunks"], "pending": s["pending"], "files": len(s["files"]), "tables": s["tables"]}
+    return {"name": c.name, "chunks": s["chunks"], "pending": s["pending"], "files": len(s["files"]), "tables": s["tables"],
+            "local_only": c.local_only}
 
 
 def status():
     out = {"ram_gb": round(ram_gb()), "embed_model": DEFAULTS["embed_model"], "pulls": PULLS,
-           "ollama": dict(runtime.STATE)}
+           "ollama": dict(runtime.STATE), "setup": dict(SETUP), "model_server": DEFAULTS["server"],
+           "sizes": {m: download_size(m)[0] for m in SIZES_GB}, "assistant_sizes": assistant_sizes(),
+           "online": online.public()}
     out["recommended"], out["recommended_size"] = recommended_chat_model()
     try:
         installed = _models().installed()
@@ -419,7 +588,7 @@ def serve(port=8765, open_browser=True, start_ollama=True):
     url = f"http://127.0.0.1:{httpd.server_address[1]}/"
     print(f"The Blue Economy Assistant is running at {url}\nIt only listens to this computer. Press Ctrl+C to stop it.", flush=True)
     if start_ollama:
-        runtime.ensure_in_background()
+        start_setup()
     if open_browser:
         threading.Timer(0.5, webbrowser.open, args=(url,)).start()
     try:

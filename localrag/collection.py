@@ -22,12 +22,12 @@ from pathlib import Path
 import numpy as np
 
 from . import readers
-from . import connect
+from . import connect, online
 from . import sql as sqlmode
 from .models import ModelError, Models, document_text, is_embed_model, query_text, recommended_chat_model
 
 HOME = Path(os.environ.get("LOCALRAG_HOME", Path(__file__).resolve().parent.parent / "collections"))
-DEFAULTS = {"embed_model": "embeddinggemma", "chat_model": "", "server": "ollama", "base_url": "",
+DEFAULTS = {"embed_model": "embeddinggemma", "chat_model": "", "server": "ollama", "base_url": "", "local_only": False,
             "max_rows": 10000, "top_k": 5, "sources": []}
 SKIP_DIRS = {"node_modules", "__pycache__", "venv", "site-packages"}
 EMBED_BATCH = 16
@@ -168,6 +168,18 @@ class Collection:
     def models(self):
         s = self.settings
         return Models(s["server"], s["base_url"] or None)
+
+    @property
+    def local_only(self):
+        """True for a collection whose passages must never go to an online service: one marked so in its settings,
+        or a ready-made pack that holds data shared with the lab only (the Maine Ocean Accounts pack: NOEP)."""
+        if str(self.settings.get("local_only")).lower() in ("true", "1", "yes"):
+            return True
+        try:
+            pack = json.loads((self.root / "pack.json").read_text())
+        except (OSError, ValueError):
+            return False
+        return bool(pack.get("local_only")) or "NOEP" in pack.get("note", "")
 
     @property
     def lock(self):
@@ -674,14 +686,20 @@ class Workspace:
         return search(self.collections, question, k or max(c.settings["top_k"] for c in self.collections))
 
     def chat_model(self, override=None):
+        """The model that writes the answer. An online model is refused for a collection that must stay here."""
         model = override or self.collections[0].settings["chat_model"]
-        if model:
-            return model
-        chat = [m for m in self.models().installed() if not is_embed_model(m)]
-        best = recommended_chat_model()[0]
-        if not chat:
-            raise ModelError(f"No chat model is on this computer yet. Download one in the app, or run: ollama pull {best}")
-        return best if best in chat else chat[0]
+        if not model:
+            chat = [m for m in self.models().installed() if not is_embed_model(m)]
+            best = recommended_chat_model()[0]
+            model = best if best in chat else chat[0] if chat else (online.models() or [""])[0]
+            if not model:
+                raise ModelError(f"No chat model is on this computer yet. Download one in the app, or run: ollama pull {best}")
+        if online.is_online(model):
+            kept = [c.name for c in self.collections if c.local_only]
+            if kept:
+                raise CollectionError(f"{' and '.join(kept)} must stay on this computer, so an online model cannot "
+                                      "read its passages. Use a model on this computer instead.")
+        return model
 
     def condense(self, question, history, chat):
         """A follow-up rewritten as a standalone question, using the last few (question, answer) pairs."""

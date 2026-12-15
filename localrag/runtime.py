@@ -12,6 +12,7 @@ second copy of this app, finds them without downloading again.
 import hashlib
 import os
 import platform
+import re
 import shutil
 import subprocess
 import tarfile
@@ -171,8 +172,54 @@ def ensure(wait=45):
         _lock.release()
 
 
-def ensure_in_background():
-    threading.Thread(target=ensure, daemon=True).start()
+def _version(text):
+    m = re.search(r"(\d+)\.(\d+)\.(\d+)", text or "")
+    return tuple(map(int, m.groups())) if m else None
+
+
+def running_version():
+    """The running Ollama's version, like "0.40.13", or "" if none answers."""
+    try:
+        return Models()._json("/api/version", timeout=5).get("version", "")
+    except ModelError:
+        return ""
+
+
+def too_old():
+    """True if the running Ollama is older than the one this app brings. New builds of models (gemma4's among them)
+    refuse to download into an old Ollama: "requires a newer version of Ollama"."""
+    v = _version(running_version())
+    return v is not None and v < _version(VERSION)
+
+
+def use_own(wait=45):
+    """Swap an Ollama that is too old for a model for this app's own copy (downloaded once into .ollama/), and
+    return True once a new enough Ollama runs. Only an old Ollama that this app started is swapped: one you started
+    yourself, or the Ollama app, is left alone (and False is returned). The models stay where they are."""
+    with _lock:
+        if not too_old():
+            return True
+        if _proc is None or platform_key() is None:
+            return False
+        try:
+            stop()
+            own = HOME / "bin" / _exe_name()
+            if own.exists():
+                said = subprocess.run([str(own), "--version"], capture_output=True, text=True, timeout=20)
+            exe = own if own.exists() and _version(said.stdout + said.stderr) == _version(VERSION) else _download(platform_key())
+            _say("starting", "Starting this app's own Ollama", source="this folder")
+            _start(exe, "own")
+            for _ in range(wait * 2):
+                if running():
+                    _say("ready", "Ollama is running")
+                    return not too_old()
+                if _proc.poll() is not None:
+                    break
+                time.sleep(0.5)
+            _say("error", f"Ollama did not start. Its log is in {HOME / 'serve.log'}.")
+        except Exception as e:
+            _say("error", f"Could not set up Ollama: {e}")
+        return False
 
 
 def stop():

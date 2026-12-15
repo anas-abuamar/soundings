@@ -19,6 +19,8 @@ from localrag import sql as sqlmode
 from localrag.collection import Collection, CollectionError
 from localrag.models import Models
 
+REAL_CHAT = Models.chat  # before any test replaces it with a fake local model
+
 
 def fake_embed(self, model, texts):
     """Bag of words hashed into 256 numbers: texts sharing words point the same way."""
@@ -837,3 +839,223 @@ def test_connect_answers_export_to_markdown_and_word(series_collection, home, mo
     path.write_bytes(body)
     text = " ".join(p.text for p in readers.read(path, 100)[0])
     assert "Series compared" in text and "Values by year" in text and "Mandatory dealer reporting" in text
+
+
+# -- first-time setup and the Models page (0.5) ----------------------------------------------------------------
+def test_download_sizes_follow_the_computer(monkeypatch):
+    from localrag import models
+
+    monkeypatch.setattr(models, "apple_silicon", lambda: False)
+    monkeypatch.setattr(models, "ram_gb", lambda: 64)
+    assert models.recommended_chat_model() == ("gemma4:e2b", "4.6 GB")  # no GPU to speak of: the small one
+    assert models.download_size("embeddinggemma:latest") == ("620 MB", 0.62)
+    assert models.download_size("qwen3:8b") == ("", 0)
+    monkeypatch.setattr(models, "apple_silicon", lambda: True)
+    for gb, want in ((8, ("gemma4:e2b", "4.6 to 7.5 GB")), (16, ("gemma4:e4b", "6.6 to 9.5 GB")),
+                     (32, ("gemma4:26b", "16 to 19 GB"))):
+        monkeypatch.setattr(models, "ram_gb", lambda gb=gb: gb)
+        assert models.recommended_chat_model() == want
+    assert [a["suits"] for a in models.assistant_sizes()] == [True, True, True]
+    monkeypatch.setattr(models, "ram_gb", lambda: 16)
+    assert [a["suits"] for a in models.assistant_sizes()] == [True, True, False]
+
+
+def test_setup_downloads_whatever_is_missing_in_one_go(home, monkeypatch):
+    from types import SimpleNamespace
+
+    from localrag import app, models, runtime
+
+    monkeypatch.setattr(models, "apple_silicon", lambda: False)
+    monkeypatch.setattr(runtime, "ensure", lambda: True)
+    monkeypatch.setattr(app.shutil, "disk_usage", lambda p: SimpleNamespace(free=100e9))
+    have, pulled = [], []
+
+    def pull(self, model):
+        pulled.append(model)
+        yield 1, 2, "pulling"
+        have.append(model)
+    monkeypatch.setattr(Models, "installed", lambda self: list(have))
+    monkeypatch.setattr(Models, "pull", pull)
+    for fresh in (True, False):
+        monkeypatch.setattr(app, "SETUP", {"state": "waiting", "models": [], "message": ""})
+        monkeypatch.setattr(app, "PULLS", {})
+        app.run_setup()
+        assert app.SETUP["state"] == "done"
+    assert pulled == ["embeddinggemma", "gemma4:e2b"]  # the first start got both, the second nothing
+
+    have[:] = ["qwen3:8b"]  # a language model of their own is enough; only the search model is fetched
+    pulled.clear()
+    app.run_setup()
+    assert pulled == ["embeddinggemma"]
+
+    have.clear()
+    monkeypatch.setattr(app.shutil, "disk_usage", lambda p: SimpleNamespace(free=3e9))
+    app.run_setup()
+    assert app.SETUP["state"] == "error" and "disk space" in app.SETUP["message"] and not have
+
+
+def test_model_names_for_your_own_files():
+    from localrag.models import ModelError, model_name, name_from_file
+
+    assert name_from_file("/x/BlueGemma E2B.Q4_K_M.gguf") == "bluegemma-e2b.q4_k_m"
+    assert model_name(" BlueGemma:v2 ") == "bluegemma:v2"
+    for bad in ("", "my model", "../x", "a:b:c"):
+        with pytest.raises(ModelError):
+            model_name(bad)
+
+
+def test_adding_a_model_file_sends_it_to_ollama_once(tmp_path):
+    """A fake Ollama: it says it lacks the file, takes it, and makes a model from it, as the real one does."""
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    got = {}
+
+    class FakeOllama(BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def do_HEAD(self):
+            self.send_response(200 if "blob" in got else 404)
+            self.end_headers()
+
+        def do_POST(self):
+            body = self.rfile.read(int(self.headers["Content-Length"]))
+            if self.path.startswith("/api/blobs/"):
+                got["blob"], got["digest"] = body, self.path.rsplit("/", 1)[1]
+                self.send_response(201)
+                self.end_headers()
+            else:
+                got["create"] = json.loads(body)
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(b'{"status":"parsing GGUF"}\n{"status":"success"}\n')
+
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), FakeOllama)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    try:
+        f = tmp_path / "Mine.gguf"
+        f.write_bytes(b"GGUF" + bytes(5000))
+        m = Models("ollama", f"http://127.0.0.1:{httpd.server_address[1]}")
+        steps = [s for *_, s in m.add_file(f, "mine")]
+        digest = "sha256:" + hashlib.sha256(f.read_bytes()).hexdigest()
+        assert got["blob"] == f.read_bytes() and got["digest"] == digest
+        assert got["create"] == {"model": "mine", "files": {"Mine.gguf": digest}, "stream": True}
+        assert steps[0] == "Reading the file" and "Copying it into Ollama" in steps and steps[-1] == "success"
+        steps = [s for *_, s in m.add_file(f, "mine2")]  # Ollama has the file now: it is not sent again
+        assert "Copying it into Ollama" not in steps
+    finally:
+        httpd.shutdown()
+
+
+# -- an online service for the answers (0.5) -------------------------------------------------------------------
+@pytest.fixture
+def service():
+    """A fake online service that speaks the OpenAI API: it wants the key sk-test, lists two chat models and one
+    embedding model, streams answers, refuses a temperature for the model "picky", and wraps JSON in a code block."""
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    seen = []
+
+    class Service(BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def reply(self, status, obj):
+            body = json.dumps(obj).encode()
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def allowed(self):
+            if self.headers.get("Authorization") != "Bearer sk-test":
+                self.reply(401, {"error": {"message": "Incorrect API key provided"}})
+                return False
+            return True
+
+        def do_GET(self):
+            if self.allowed():
+                self.reply(200, {"data": [{"id": "good"}, {"id": "picky"}, {"id": "text-embedding-3-small"}]})
+
+        def do_POST(self):
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            seen.append((self.path, body))
+            if not self.allowed():
+                return
+            if body["model"] == "picky" and "temperature" in body:
+                return self.reply(400, {"error": {"message": "Unsupported parameter: 'temperature'"}})
+            text = '```json\n{"first": "bottom temperature", "second": "lobster landings"}\n```' \
+                if "response_format" in body else "From the service [1]."
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.end_headers()
+            for piece in (text[:6], text[6:]):
+                self.wfile.write(b"data: " + json.dumps({"choices": [{"delta": {"content": piece}}]}).encode() + b"\n\n")
+            self.wfile.write(b'data: {"choices": [], "usage": {"total_tokens": 9}}\n\ndata: [DONE]\n\n')
+
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), Service)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{httpd.server_address[1]}/v1", seen
+    httpd.shutdown()
+
+
+def test_an_online_service_writes_answers_and_keeps_its_key(home, service, tmp_path):
+    import io
+
+    from localrag import online
+    from localrag.models import ModelError
+
+    url, seen = service
+    local = Models.chat  # the fake local model; online models go to the real code and on to the fake service
+    Models.chat = lambda self, model, messages, **kw: (REAL_CHAT(self, model, messages, **kw)
+                                                       if self.api_key or model.startswith("online:") else local(self, model, messages, **kw))
+    with pytest.raises(ModelError, match="did not accept the API key"):
+        online.save(url, "sk-wrong", ["good"])
+    assert online.save(url, "sk-test", ["good", "picky"]) == ["good", "picky"]  # the embedding model is left out
+    saved = home / "collections" / "online.json"
+    assert saved.stat().st_mode & 0o777 == 0o600
+    pub = online.public()
+    assert pub["models"] == ["online:good", "online:picky"] and "sk-test" not in json.dumps(pub)
+    online.save(url, "", ["good", "picky"])  # an empty key keeps the saved one
+    assert online.load()["api_key"] == "sk-test"
+
+    c = Collection.create("notes")
+    c.add_file("n.txt", io.BytesIO(b"Lobster landings peaked in 2016."), 32)
+    c.update()  # the search model stays on this computer (here the fake one)
+    answer = "".join(e.get("text", "") for e in c.ask("When did landings peak?", model="online:good", mode="documents"))
+    assert answer == "From the service [1]."
+    assert seen[-1][0] == "/v1/chat/completions" and "Lobster landings peaked" in json.dumps(seen[-1][1]["messages"])
+    picky = "".join(online.chat("online:picky", [{"role": "user", "content": "hi"}]))
+    assert picky == "From the service [1]." and "temperature" not in seen[-1][1]  # retried without it
+    reply = "".join(online.chat("online:good", [{"role": "user", "content": "split"}], json_schema={"type": "object"}))
+    assert json.loads(reply)["second"] == "lobster landings"  # the code block around the JSON is gone
+
+    pack = Collection.create("lab pack")
+    (pack.root / "pack.json").write_text(json.dumps({"note": "Holds NOEP (E16) tables: share only inside the lab."}))
+    with pytest.raises(CollectionError, match="must stay on this computer"):
+        list(pack.ask("Anything?", model="online:good"))
+    c.set(local_only=True)
+    with pytest.raises(CollectionError, match="must stay on this computer"):
+        list(c.ask("Anything?", model="online:good"))
+    assert "".join(e.get("text", "") for e in c.ask("Anything?", model="gemma4:e2b", mode="documents"))  # local is fine
+
+
+def test_setup_skips_the_language_model_when_an_online_service_answers(home, service, monkeypatch):
+    from types import SimpleNamespace
+
+    from localrag import app, online, runtime
+
+    url, _ = service
+    online.save(url, "sk-test", ["good"])
+    monkeypatch.setattr(runtime, "ensure", lambda: True)
+    monkeypatch.setattr(app.shutil, "disk_usage", lambda p: SimpleNamespace(free=100e9))
+    pulled = []
+    monkeypatch.setattr(Models, "installed", lambda self: [])
+    monkeypatch.setattr(Models, "pull", lambda self, model: (pulled.append(model), iter([(1, 1, "success")]))[1])
+    monkeypatch.setattr(app, "SETUP", {"state": "waiting", "models": [], "message": ""})
+    monkeypatch.setattr(app, "PULLS", {})
+    app.run_setup()
+    assert app.SETUP["state"] == "done" and pulled == ["embeddinggemma"]  # only the small search model
+    status = app.status()
+    assert status["online"]["models"] == ["online:good"] and "sk-test" not in json.dumps(status)
