@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Blue Economy Assistant · Bigelow Laboratory</title>
+<title>Soundings · Bigelow Laboratory</title>
 <link rel="icon" type="image/png" href="/brand/badge.png">
 <style>
 /* Layout: a sidebar of chats and knowledge on the left; the chat thread centred with a floating composer below. */
@@ -345,7 +345,7 @@ details > summary { cursor: pointer; }
       <a class="brand" href="#/" data-new-chat title="New chat"><img class="wordmark" src="/brand/wordmark.png" width="196" height="28" alt="Bigelow Laboratory for Ocean Sciences"></a>
       <button class="icon-btn" id="collapseBtn" title="Hide sidebar" aria-label="Hide sidebar" data-icon="sidebar"></button>
     </div>
-    <div class="app-name">Blue Economy Assistant<span>Runs privately on this computer</span></div>
+    <div class="app-name">Soundings<span>Runs privately on this computer</span></div>
     <nav class="side-nav">
       <a class="side-link" href="#/" data-new-chat><span data-icon="plus"></span>New chat</a>
       <a class="side-link" href="#/knowledge" id="kbLink"><span data-icon="db"></span>Knowledge</a>
@@ -373,7 +373,7 @@ details > summary { cursor: pointer; }
 
 <script>
 const TOKEN = "__TOKEN__";
-const ASSISTANT = "Blue Economy Assistant";
+const ASSISTANT = "Soundings";
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const enc = encodeURIComponent;
@@ -488,7 +488,7 @@ function whereAnswersCome() {  // the line under the app's name says when answer
   const sub = document.querySelector(".app-name span");
   sub.textContent = isOnline(S.model) ? `Answers from ${S.status?.online?.host || "an online service"}` : "Runs privately on this computer";
 }
-// The app's own model family (the one it recommends and downloads, gemma4) is shown as the Blue Economy Assistant;
+// The app's own model family (the one it recommends and downloads, gemma4) is shown as Soundings;
 // with several sizes installed each gets a speed label (e2b Fast, e4b Balanced, 26b Thorough). Other models someone
 // installed keep their own names. The model's real name stays in the tooltip.
 const family = (m) => String(m || "").split(":")[0];

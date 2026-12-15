@@ -586,7 +586,7 @@ def serve(port=8765, open_browser=True, start_ollama=True):
         raise SystemExit(f"No free port between {port} and {port + 19}.")
     httpd.daemon_threads = True
     url = f"http://127.0.0.1:{httpd.server_address[1]}/"
-    print(f"The Blue Economy Assistant is running at {url}\nIt only listens to this computer. Press Ctrl+C to stop it.", flush=True)
+    print(f"Soundings is running at {url}\nIt only listens to this computer. Press Ctrl+C to stop it.", flush=True)
     if start_ollama:
         start_setup()
     if open_browser:

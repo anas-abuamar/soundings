@@ -1,14 +1,17 @@
-# Blue Economy Assistant
+# Soundings
 
-Bigelow Laboratory's research assistant (the `local-rag` program). Ask questions about your own PDFs, documents, spreadsheets and databases, and get answers with citations,
-from an AI model that runs **on your computer**. Nothing is uploaded and nobody has to hand their data over:
-each person builds their own private search index from their own files, in a few clicks.
+**One place to ask your own files and data, with any AI model**: one that runs on your computer, an online
+service with your own API key, or a model you trained yourself. Ask questions about your own PDFs, documents,
+spreadsheets and databases, and get answers with citations. By default the model runs **on your computer**:
+nothing is uploaded and nobody has to hand their data over; each person builds their own private search index
+from their own files, in a few clicks. Made at Bigelow Laboratory for Ocean Sciences (the program's technical
+name is `local-rag`).
 
 It works like a small co-scientist: ask across several collections at once (your papers *and* the lab's
 database), get number answers as a SQL query with a chart, summarize or compare papers, and keep the answers
 worth keeping, with their sources, in a notebook you can export to Word. Questions that link two fields ("how do
 bottom temperatures relate to lobster landings?") line up the two series by year and test how they move together.
-The lab download also comes with the **Maine Ocean Accounts** database ready to ask, and sets up the model runner
+The lab download, the **Blue Economy edition**, also comes with the **Maine Ocean Accounts** database ready to ask, and sets up the model runner
 (Ollama) by itself.
 
 ![The start screen: starter questions for the Maine Ocean Accounts, and the answer modes above the message box](docs/screenshots/start.png)
@@ -115,11 +118,14 @@ To stop the app, close the terminal window it opened (or press Ctrl+C in it).
 DIN-style headings: DIN Alternate on a Mac, Bahnschrift on Windows), in light and dark. Word exports start with
 the Bigelow wordmark. The logos in `localrag/web/brand/` are Bigelow's, for the lab's own use.
 
-**The name.** The app is the Blue Economy Assistant, and so is the chat model it recommends (the `gemma4`
-family) in the menu at the top; point at the name to see the model. With several sizes installed, they are
-labelled Fast (`e2b`), Balanced (`e4b`) and Thorough (`26b`). Other models you downloaded yourself are listed
-under their own names. The folder, the download files and the code keep the technical name `local-rag`, so
-upgrades and links keep working.
+**The name.** Soundings are the depth measurements sailors take to find their way, and a sounding board is where
+you try out ideas. The app is called Soundings, and so is the chat model it recommends (the `gemma4` family) in
+the menu at the top; point at the name to see the model. With several sizes installed, they are labelled Fast
+(`e2b`), Balanced (`e4b`) and Thorough (`26b`). Other models are listed under their own names, online ones marked
+"online". The lab download is the Blue Economy edition: Soundings plus the Maine Ocean Accounts database. The
+folder, the download files and the code keep the technical name `local-rag`, so upgrades and links keep working.
+The GitHub repository was first called `local-rag`, then `blue-economy-assistant`; links to those names forward
+here.
 
 **Updating to a new version:** unzip the new version next to the old one, then move your own collections, plus
 `chats.sqlite` and `notebooks.sqlite`, from the old folder's `collections` folder into the new one (keep the new
@@ -238,7 +244,7 @@ landed value"), and check the `WHERE` line. A bigger chat model (on an Apple-sil
 ## Which model, on which computer
 
 Two models run on your computer: a small **search model** (`embeddinggemma`) that turns text into vectors, and a
-**chat model** that writes the answers, shown in the app as the Blue Economy Assistant. The app suggests a chat
+**chat model** that writes the answers, shown in the app as Soundings. The app suggests a chat
 model that fits your memory; you can switch in the menu at the top.
 
 | your computer | chat model | download |
@@ -270,7 +276,7 @@ Every chat model downloaded or added this way shows in the menu at the top: the 
 Economy Assistant · Fast / Balanced / Thorough**, the rest under **Other models on this computer**. The app's
 prompts were written and tested with `gemma4`; other models work, but check their answers before you rely on them.
 
-![The Models page: the models on this computer, the assistant's three sizes, any model by name, and your own model file](docs/screenshots/models.png)
+![The Models page: the models on this computer, an online service, the assistant's three sizes, any model by name, and your own model file](docs/screenshots/models.png)
 
 ### An online service instead of a model on this computer
 

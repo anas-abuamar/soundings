@@ -168,7 +168,7 @@ def _heading(note):
     return note["title"] or note["meta"].get("question") or ("Answer" if note["kind"] == "answer" else "Note")
 
 
-ASSISTANT = "Blue Economy Assistant"
+ASSISTANT = "Soundings"
 
 
 def _date(iso):

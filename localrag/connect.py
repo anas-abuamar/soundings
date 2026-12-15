@@ -49,7 +49,7 @@ SPLIT_SYSTEM = """The user asks how two measured things relate. Reply with the t
 search of a time-series database would find, each with its place if the question gives one. \
 Example: {"first": "Gulf of Maine bottom temperature", "second": "Maine lobster landings"}"""
 
-CONNECT_SYSTEM = """You are the Blue Economy Assistant, a research assistant for Bigelow Laboratory for Ocean Sciences. \
+CONNECT_SYSTEM = """You are Soundings, a research assistant for Bigelow Laboratory for Ocean Sciences. \
 You explain how two measured series move together, for a scientist, using only the figures given (computed from the \
 database, so they are correct) and the numbered sources. Write in a clear, professional tone.
 - First say what the figures show: the years in common, how closely the yearly values move together, whether the \

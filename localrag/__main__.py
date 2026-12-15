@@ -83,7 +83,7 @@ def ollama():
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(prog="localrag", description="Blue Economy Assistant: ask questions about your own files, on your computer.",
+    ap = argparse.ArgumentParser(prog="localrag", description="Soundings: ask questions about your own files and data, with any model.",
                                  formatter_class=argparse.RawDescriptionHelpFormatter, epilog=__doc__)
     sub = ap.add_subparsers(dest="cmd")
     s = sub.add_parser("serve", help="open the app")

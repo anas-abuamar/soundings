@@ -1,5 +1,5 @@
 @echo off
-rem Blue Economy Assistant: double-click to start on Windows.
+rem Soundings: double-click to start on Windows.
 rem The first run sets up Python 3.12 and four small packages inside this folder (.venv\, and .uv\ if you do not
 rem already have uv, a Python manager). Then it opens the app in your browser. Close this window to stop the app.
 rem The app starts Ollama, which runs the models; if this computer has none, it downloads the official build from
