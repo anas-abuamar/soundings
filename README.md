@@ -43,7 +43,7 @@ How it works:
                                                                      ──► the query, its result, and the answer
 ```
 
-Version 0.4.0 (November 2026). Mac, Windows and Linux.
+Version 0.5.0 (December 2026). Mac, Windows and Linux.
 
 "RAG" means retrieval-augmented generation: the model looks your passages up before it answers, instead of
 answering from memory. Nothing is trained or fine-tuned. Adding a file only adds it to the search index, so a

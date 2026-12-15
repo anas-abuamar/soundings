@@ -2,7 +2,7 @@
 # installs exactly these packages into .venv/ (about 60 MB). Nothing else on the computer changes.
 [project]
 name = "local-rag"
-version = "0.4.0"
+version = "0.5.0"
 description = "Ask questions about your own PDFs, documents and data tables with a model that runs on your computer"
 requires-python = ">=3.11,<3.14"
 dependencies = [
