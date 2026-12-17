@@ -15,9 +15,9 @@ basins. Made at [Bigelow Laboratory for Ocean Sciences](https://www.bigelow.org)
 
 | | what you get | size |
 |---|---|---|
-| **[Soundings, Blue Economy edition](https://github.com/anas-abuamar/soundings/releases/download/v0.6.0/soundings-0.6.0-blue-economy.zip)** | the app and the Maine Blue Economy database, ready to ask | 30 MB |
-| [The data alone](https://github.com/anas-abuamar/soundings/releases/download/v0.6.0/maine-blue-economy-data-2026-12-16.zip) | the database (DuckDB), CSV and Parquet files, a page to browse it with nothing installed | 42 MB |
-| [Soundings alone](https://github.com/anas-abuamar/soundings/releases/download/v0.6.0/soundings-0.6.0.zip) | the app, for your own files | 1 MB |
+| **[Soundings, Blue Economy edition](https://github.com/anas-abuamar/soundings/releases/download/v0.6.0/soundings-0.6.0-blue-economy.zip)** | the app and the Maine Blue Economy data, ready to ask | 17 MB |
+| [The data alone](https://github.com/anas-abuamar/soundings/releases/download/v0.6.0/maine-blue-economy-data-2026-12-16.zip) | the database (DuckDB), CSV and Parquet files, a page to browse it with nothing installed | 41 MB |
+| [Soundings alone](https://github.com/anas-abuamar/soundings/releases/download/v0.6.0/soundings-0.6.0.zip) | the app, for your own files | 0.2 MB |
 
 All releases: [Releases page](https://github.com/anas-abuamar/soundings/releases). Mac, Windows and Linux.
 

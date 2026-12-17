@@ -1253,7 +1253,7 @@ function renderThread(jump) {
       : ocean ? `Choose a collection below, or start with the ${OCEAN}.` : "Choose a collection below to begin.";
     const qs = cs.length ? suggestions() : ocean ? OCEAN_QUESTIONS : [];
     th.innerHTML = `<div class="empty"><span class="logo">${logo()}</span><h1>What would you like to know?</h1><p class="muted">${sub}</p>
-      ${qs.length ? `<div class="suggest">${qs.map(([t, q, pick]) => `<button type="button" data-suggest="${esc(q)}"${pick || ocean ? ` data-pick="${esc(pick || OCEAN)}"` : ""}><b>${t}</b>${esc(q)}</button>`).join("")}</div>` : ""}</div>`;
+      ${qs.length ? `<div class="suggest">${qs.map(([t, q, pick]) => `<button type="button" data-suggest="${esc(q)}"${qs === OCEAN_QUESTIONS ? ` data-pick="${esc(pick || OCEAN)}"` : ""}><b>${t}</b>${esc(q)}</button>`).join("")}</div>` : ""}</div>`;
     th.style.display = "grid";
     return;
   }
