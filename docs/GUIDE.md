@@ -53,6 +53,12 @@ long stretches are cut into windows of about 60 lines. Passages keep their inden
 line numbers. Link a project folder (hidden folders, `node_modules`, `__pycache__` and virtual environments are
 skipped) and **Update index** after changes.
 
+## Two common questions
+
+**Why search the files instead of giving the model everything?** Everything would not fit, and it would be slow and less accurate. The Maine data's documentation alone is about 350,000 tokens (the word-pieces a model reads), and the data itself is 176 MB, far more than any model can read at once. On a laptop the default model reads about 40 tokens a second, so reading just the documentation for every question would take over two hours. Instead Soundings searches first and gives the model only the five most relevant passages, about a page, while the app itself does the arithmetic over the full tables. Models also answer better from a few relevant passages than from a huge pile, and you can see exactly which passages an answer used. New files only need adding to the search index: no retraining.
+
+**How do the models here compare with the best models?** The default model, gemma4:e2b, is small enough to run on a laptop without a graphics card: a few billion parameters in a 4.6 GB download. The leading models from Anthropic, OpenAI and Google are many times larger, run in data centres, and are much better at reasoning, at writing database queries and code, and at following long instructions. In our tests the small model explained the data well when the app did the maths, but often wrote the wrong query for numbers questions. The trade-off: a local model is free, private and works offline; a leading model is smarter and faster, but costs a few cents a question and sees your questions and the passages found for them. Soundings lets you choose: a bigger local model on the Models page, or an online model with your own key, for all questions or for one agent.
+
 ## Setting up, step by step
 
 **Get it.** Download the newest `soundings-<version>-blue-economy.zip` (or `soundings-<version>.zip`, the program
