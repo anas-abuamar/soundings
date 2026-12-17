@@ -578,8 +578,72 @@ function renderBanners() {
     if (needEmbed) out.push(pullBanner(st.embed_model, st.sizes?.[st.embed_model] || "about 620 MB", "<b>Download the search model.</b> It finds the passages that answer a question.", "search model"));
     if (needChat) out.push(pullBanner(st.recommended, st.recommended_size, `<b>Download a language model.</b> It writes the answers. <span class="muted small">${esc(st.recommended)} is sized for this computer's ${st.ram_gb} GB of memory; <a href="#/models">see all models</a>.</span>`, "language model"));
   }
-  $("banners").innerHTML = out.join("");
+  const up = updateBanner();
+  $("banners").innerHTML = (up ? up : "") + out.join("");
 }
+
+// ---------- updates ----------
+// The app asks GitHub for a newer release (update.py). "Update now" downloads it and puts it in place, keeping the
+// user's collections, chats, notebooks, agents, Python and models; then the app restarts and this page reloads.
+async function loadUpdate(force) {
+  try { S.update = force ? await api("/api/update/check", {}) : await api("/api/update"); } catch (e) { S.update = null; }
+  if (S.update?.progress && ["downloading", "installing", "restarting"].includes(S.update.progress.state)) followUpdate();
+  renderBanners();
+  if (parseHash().page === "models") renderUpdates();
+}
+function updateBanner() {
+  const u = S.update, p = S.updateProgress;
+  if (p && p.state !== "idle") {
+    if (p.state === "error") return `<div class="banner bad"><div class="grow"><b>The update did not finish.</b> ${esc(p.message)}</div><a class="btn" href="#/models">Updates</a></div>`;
+    const bar = p.total ? `<progress max="100" value="${pct(p.done, p.total)}"></progress>` : "";
+    return `<div class="banner"><div class="grow"><b>${esc(p.message || "Updating")}…</b> <span class="muted small">Your collections, chats, notebooks, agents and models stay as they are.</span>${bar}</div></div>`;
+  }
+  if (!u?.can_update || store.get("localrag.skipUpdate", "") === u.latest) return "";
+  return `<div class="banner"><div class="grow"><b>Soundings ${esc(u.latest)} is available.</b> You have ${esc(u.current)}. `
+    + `${u.url ? `<a href="${esc(u.url)}" target="_blank" rel="noopener">What's new</a>. ` : ""}`
+    + `<span class="muted small">Updating keeps your collections, chats, notebooks, agents and models.</span></div>`
+    + `<button class="btn primary" data-update>Update now</button><button class="btn" data-skip-update>Later</button></div>`;
+}
+async function runUpdate(path) {
+  try { S.updateProgress = await api(path, {}); } catch (e) { S.updateProgress = { state: "error", message: e.message }; }
+  renderBanners(); followUpdate();
+}
+function followUpdate() {  // poll the progress; when the app restarts, wait for it and reload the page
+  clearTimeout(S.updateTimer);
+  S.updateTimer = setTimeout(async () => {
+    try {
+      S.updateProgress = await api("/api/update/progress");
+      if (S.updateProgress.state === "restarting") S.updateRestarting = true;
+      renderBanners();
+      if (parseHash().page === "models") renderUpdates();
+      if (["downloading", "installing", "restarting"].includes(S.updateProgress.state)) followUpdate();
+    } catch (e) {  // the server is restarting: this page belongs to the old version; reload once the new one answers
+      if (S.updateRestarting) { S.updateProgress = { state: "restarting", message: "Restarting" }; renderBanners(); }
+      try { await fetch("/", { cache: "no-store" }).then((r) => { if (!r.ok) throw new Error(); }); location.reload(); }
+      catch (e2) { followUpdate(); }
+    }
+  }, 800);
+}
+function renderUpdates() {
+  const box = $("mdUpdates");
+  if (!box) return;
+  const u = S.update || {}, p = S.updateProgress || {}, busy = ["downloading", "installing", "restarting"].includes(p.state);
+  box.innerHTML = `<div class="muted small">This is Soundings ${esc(u.current || "")}${u.edition === "blue-economy" ? ", Blue Economy edition" : ""}. `
+    + (u.latest ? (u.newer ? `Version <b>${esc(u.latest)}</b> is available${u.url ? ` (<a href="${esc(u.url)}" target="_blank" rel="noopener">what's new</a>)` : ""}.`
+                           : `It is the newest version.`) : esc(u.why || "Checking for updates…"))
+    + ` Updating keeps your collections, chats, notebooks, agents, Python and models; it downloads about ${u.size ? fmtSize(u.size) : "17 MB"}.</div>`
+    + (u.why && u.latest ? `<div class="small muted">${esc(u.why)}</div>` : "")
+    + `<div class="row">${u.can_update ? `<button class="btn primary" data-update ${busy ? "disabled" : ""}>Update now</button>` : ""}`
+    + `<button class="btn" data-check-update ${busy ? "disabled" : ""}>Check for updates</button>`
+    + `${u.has_backup ? `<button class="btn" data-undo-update ${busy ? "disabled" : ""}>Undo the last update</button>` : ""}</div>`
+    + (p.state === "error" ? `<div class="msgline bad">${esc(p.message)}</div>` : p.message && p.state !== "idle" ? `<div class="msgline">${esc(p.message)}</div>` : "");
+}
+document.addEventListener("click", (e) => {
+  if (e.target.closest("[data-update]")) runUpdate("/api/update");
+  if (e.target.closest("[data-skip-update]")) { store.set("localrag.skipUpdate", S.update?.latest || ""); renderBanners(); }
+  if (e.target.closest("[data-check-update]")) loadUpdate(true);
+  if (e.target.closest("[data-undo-update]") && confirm(`Go back to the version before the last update? Your collections, chats and models stay.`)) runUpdate("/api/update/undo");
+});
 $("banners").onclick = async (e) => {
   const pull = e.target.closest("[data-pull]");
   if (pull) { try { await api("/api/pull", { model: pull.dataset.pull }); } catch (err) { alert(err.message); } setTimeout(refreshStatus, 400); }
@@ -722,7 +786,9 @@ function showModels() {
       <div class="msgline" id="mdAddMsg"></div>
     </div>`}
     <div id="mdProgress" style="display:grid;gap:10px"></div>
+    <div class="card"><h2>Updates</h2><div id="mdUpdates" style="display:grid;gap:10px"></div></div>
   </div></div>`;
+  renderUpdates();
   const say = (id, text, bad) => { $(id).className = "msgline" + (bad ? " bad" : ""); $(id).textContent = text; };
   if (!other) {
     $("mdPullForm").onsubmit = async (e) => {
@@ -1979,6 +2045,7 @@ function wireCollection(d) {
   await loadAgents();
   await Promise.all([refreshStatus(), refreshCollections().catch(() => {}), refreshChats().catch(() => {})]);
   route();
+  loadUpdate();
 })();
 </script>
 </body>

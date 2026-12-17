@@ -10,6 +10,7 @@ import select
 import secrets
 import shutil
 import socket
+import sys
 import threading
 import time
 import traceback
@@ -20,6 +21,7 @@ from pathlib import Path
 
 from . import online, papers, runtime
 from . import agents
+from . import update
 from .chats import ChatStore
 from .collection import DEFAULTS, Collection, CollectionError, Workspace
 from .models import (SIZES_GB, CancelScope, ModelError, Models, assistant_sizes, download_size, gb_label,
@@ -96,6 +98,42 @@ def run_pull(model, steps=None):
             job.update(state="error", status=str(e))
     finally:
         scope.__exit__()
+
+
+def start_update(action):
+    """Run an update (or its undo) in the background; on Mac and Linux, restart the app when it is done."""
+    if update.STATE["state"] in ("downloading", "installing", "restarting"):
+        raise CollectionError("An update is already running.")
+    undo = action is update.undo
+    update.STATE.update(state="installing" if undo else "downloading",
+                        message="Going back to the earlier version" if undo else "Starting", done=0, total=0)
+
+    def run():
+        try:
+            action()
+        except update.UpdateError:
+            return
+        if os.name == "nt":
+            update.STATE.update(state="installed", message=update.STATE["message"] + ". Close the Soundings window "
+                                "and start it again (double-click start.bat).")
+            return
+        update.STATE.update(state="restarting", message=update.STATE["message"] + ". Restarting…")
+        threading.Timer(1.5, restart).start()
+
+    threading.Thread(target=run, daemon=True).start()
+    return dict(update.STATE)
+
+
+def restart():
+    """Start this app again through start.sh (which brings the Python packages up to date), on the same port and
+    without opening another browser tab. exec replaces this process, so the port is free for the new one."""
+    args = [a for a in sys.argv[1:] if a != "serve"]
+    if "--no-browser" not in args:
+        args.append("--no-browser")
+    if "--port" not in args and SERVED_PORT:
+        args += ["--port", str(SERVED_PORT)]
+    sys.stdout.flush()
+    os.execv("/bin/bash", ["bash", str(update.APP / "start.sh"), *args])
 
 
 def base_model(model):
@@ -273,6 +311,10 @@ class Handler(BaseHTTPRequestHandler):
                                        for m in _models().details()])
             if parts == ["api", "collections"]:
                 return self.send_json([summary(c) for c in Collection.all()])
+            if parts == ["api", "update"]:
+                return self.send_json({**update.check(), "progress": dict(update.STATE)})
+            if parts == ["api", "update", "progress"]:
+                return self.send_json(dict(update.STATE))
             if parts == ["api", "agents"]:
                 return self.send_json({"agents": agents.load(), "templates": agents.TEMPLATES})
             if len(parts) == 4 and parts[:2] == ["api", "agents"] and parts[3] == "export":
@@ -344,6 +386,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(online.public())
             if len(parts) == 4 and parts[:2] == ["api", "c"]:
                 return self.collection_action(Collection.open(parts[2]), parts[3], query)
+            if parts == ["api", "update", "check"]:
+                return self.send_json(update.check(force=True))
+            if parts == ["api", "update"]:
+                return self.send_json(start_update(update.apply))
+            if parts == ["api", "update", "undo"]:
+                return self.send_json(start_update(update.undo))
             if parts == ["api", "agents"]:
                 return self.send_json(save_agent(self.body_json()))
             if parts == ["api", "agents", "import"]:
@@ -616,6 +664,9 @@ def status():
     return out
 
 
+SERVED_PORT = None
+
+
 def serve(port=8765, open_browser=True, start_ollama=True):
     for p in range(port, port + 20):
         try:
@@ -626,6 +677,8 @@ def serve(port=8765, open_browser=True, start_ollama=True):
     else:
         raise SystemExit(f"No free port between {port} and {port + 19}.")
     httpd.daemon_threads = True
+    global SERVED_PORT
+    SERVED_PORT = httpd.server_address[1]
     url = f"http://127.0.0.1:{httpd.server_address[1]}/"
     print(f"Soundings is running at {url}\nIt only listens to this computer. Press Ctrl+C to stop it.", flush=True)
     if start_ollama:

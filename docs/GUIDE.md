@@ -116,8 +116,14 @@ folder, the download files and the code keep the technical name `local-rag`, so 
 The GitHub repository was first called `local-rag`, then `blue-economy-assistant`; links to those names forward
 here.
 
-**Updating to a new version:** unzip the new version next to the old one, then move your own collections, plus
-`chats.sqlite` and `notebooks.sqlite`, from the old folder's `collections` folder into the new one (keep the new
+**Updating to a new version:** from 0.7.0 on, the app checks GitHub when it starts (at most every six hours) and
+offers a newer version in a banner; **Update now** downloads it, moves the current program files into
+`.update/previous/`, puts the new ones in place and restarts (on Windows, start it again yourself). It keeps
+`collections/` (your collections, chats, notebooks, agents and online-service key), `.venv`, `.uv` and `.ollama`, and
+the models; the ready-made Maine collections are replaced by the new version's. **Models → Updates** checks by hand
+and **undoes the last update**. A git checkout is never updated this way. By hand, or from a version before 0.7.0:
+unzip the new version next to the old one, then move your own collections, plus `chats.sqlite` and
+`notebooks.sqlite`, from the old folder's `collections` folder into the new one (keep the new
 Maine Blue Economy folder: it is a newer build; an old Maine Ocean Accounts folder from version 0.5 or earlier can be
 deleted). Your indexes, chats and notebooks come with them; nothing
 needs re-indexing unless the release notes say so. The models stay where Ollama keeps them and are not downloaded

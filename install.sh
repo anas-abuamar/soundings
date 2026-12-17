@@ -18,7 +18,7 @@ if [ "$(uname)" = "Linux" ] && ! command -v ollama >/dev/null 2>&1; then
   exit 1
 fi
 if [ -f "$DEST/local-rag/start.sh" ]; then
-  echo "Soundings is already in $DEST/local-rag: starting it."
+  echo "Soundings is already in $DEST/local-rag: starting it. When a newer version is out, the app offers to update."
 else
   command -v unzip >/dev/null 2>&1 || { echo "Please install unzip first (for example: sudo apt install unzip)."; exit 1; }
   mkdir -p "$DEST"

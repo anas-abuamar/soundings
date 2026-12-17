@@ -49,6 +49,14 @@ double-click `start.command` in `Soundings/local-rag`. On Linux, install [Ollama
 Then click a starter question, or ask your own. Next time, just double-click `start.command` (or `start.bat`).
 Close its window to stop the app.
 
+## Update it
+
+When a new version is out, Soundings says so in a banner: click **Update now**. It downloads the new version (about
+17 MB), puts it in place and restarts, keeping your collections, chats, notebooks, agents, settings, Python and models,
+so nothing big downloads again. **Models → Updates** checks by hand and can **undo the last update**. (On Windows,
+start Soundings again after the update. Versions before 0.7.0 have no updater: download 0.7.0 once, unzip it next
+to the old folder and move your `collections` folder across.)
+
 ## Remove it
 
 Close Soundings, then double-click **`uninstall.command`** (Mac) or **`uninstall.bat`** (Windows) in the `local-rag`

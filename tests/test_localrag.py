@@ -1198,3 +1198,88 @@ def test_saving_an_agent_can_make_an_ollama_model(home, monkeypatch):
     monkeypatch.setattr(Models, "delete", lambda self, m: deleted.append(m))
     app.delete_agent(a["id"])
     assert deleted == ["tidy-coder"] and agents.load() == []
+
+
+# -- the one-click updater (0.7.0) -------------------------------------------------------------------------------
+def fake_release(tmp_path, version, files):
+    """A release zip (top folder local-rag) and the GitHub API answer that points at it."""
+    z = tmp_path / f"rel-{version}.zip"
+    with zipfile.ZipFile(z, "w") as zf:
+        zf.writestr("local-rag/pyproject.toml", f'[project]\nname = "local-rag"\nversion = "{version}"\n')
+        for name, text in files.items():
+            zf.writestr(f"local-rag/{name}", text)
+    api = tmp_path / f"api-{version}.json"
+    api.write_text(json.dumps({"tag_name": f"v{version}", "html_url": "https://example.org/rel", "body": "What is new",
+                               "assets": [{"name": "soundings-blue-economy.zip", "size": z.stat().st_size,
+                                           "browser_download_url": z.as_uri()}]}))
+    return api.as_uri()
+
+
+@pytest.fixture
+def app_copy(tmp_path, monkeypatch):
+    from localrag import update
+    app = tmp_path / "local-rag"
+    (app / "localrag").mkdir(parents=True)
+    (app / "pyproject.toml").write_text('[project]\nname = "local-rag"\nversion = "0.7.0"\n')
+    (app / "localrag" / "core.py").write_text("old")
+    (app / "start.sh").write_text("old start")
+    (app / ".venv").mkdir()
+    (app / ".venv" / "marker").write_text("python")
+    cols = app / "collections"
+    (cols / "My notes").mkdir(parents=True)
+    (cols / "My notes" / "index.sqlite").write_text("mine")
+    (cols / "Maine Blue Economy").mkdir()
+    (cols / "Maine Blue Economy" / "pack.json").write_text("old pack")
+    (cols / "chats.sqlite").write_text("chats")
+    (cols / "agents.json").write_text("agents")
+    monkeypatch.setattr(update, "APP", app)
+    monkeypatch.setattr(update, "WORK", app / ".update")
+    monkeypatch.setattr(coll_mod, "HOME", cols)
+    update._cache.update(at=0, info=None)
+    return app
+
+
+def test_update_keeps_your_things_replaces_the_program_and_can_be_undone(app_copy, tmp_path, monkeypatch):
+    from localrag import update
+    monkeypatch.setattr(update, "API", fake_release(tmp_path, "0.8.0", {
+        "localrag/core.py": "new", "localrag/extra.py": "added", "start.sh": "new start",
+        "collections/Maine Blue Economy/pack.json": "new pack"}))
+    info = update.check(force=True)
+    assert (info["current"], info["latest"], info["newer"], info["can_update"], info["edition"]) == \
+        ("0.7.0", "0.8.0", True, True, "blue-economy")
+    assert update.apply() == "0.8.0"
+    app, cols = app_copy, app_copy / "collections"
+    assert (app / "localrag" / "core.py").read_text() == "new" and (app / "localrag" / "extra.py").exists()
+    assert (app / "start.sh").read_text() == "new start" and update.version_of() == "0.8.0"
+    assert (cols / "Maine Blue Economy" / "pack.json").read_text() == "new pack"  # the ready-made one is replaced
+    for kept, text in (("My notes/index.sqlite", "mine"), ("chats.sqlite", "chats"), ("agents.json", "agents")):
+        assert (cols / kept).read_text() == text
+    assert (app / ".venv" / "marker").read_text() == "python"
+    assert update.check(force=True)["has_backup"] and not update.check()["newer"]
+    assert update.undo() == "0.7.0"
+    assert (app / "localrag" / "core.py").read_text() == "old" and not (app / "localrag" / "extra.py").exists()
+    assert (cols / "Maine Blue Economy" / "pack.json").read_text() == "old pack"
+    assert (cols / "My notes" / "index.sqlite").read_text() == "mine" and update.version_of() == "0.7.0"
+    with pytest.raises(update.UpdateError, match="no earlier version"):
+        update.undo()
+
+
+def test_update_refuses_checkouts_and_wrong_downloads(app_copy, tmp_path, monkeypatch):
+    from localrag import update
+    monkeypatch.setattr(update, "API", fake_release(tmp_path, "0.9.0", {"localrag/core.py": "new"}))
+    (app_copy / ".git").mkdir()
+    info = update.check(force=True)
+    assert info["newer"] and not info["can_update"] and "git" in info["why"]
+    (app_copy / ".git").rmdir()
+    # the API says 0.9.0 but the zip holds another version: nothing changes
+    bad = tmp_path / "api-bad.json"
+    rel = json.loads(urllib.request.urlopen(update.API).read())
+    rel["tag_name"] = "v0.9.1"
+    bad.write_text(json.dumps(rel))
+    monkeypatch.setattr(update, "API", bad.as_uri())
+    with pytest.raises(update.UpdateError, match="not 0.9.1"):
+        update.apply()
+    assert (app_copy / "localrag" / "core.py").read_text() == "old" and update.version_of() == "0.7.0"
+    # unreachable GitHub: no update offered, no error
+    monkeypatch.setattr(update, "API", (tmp_path / "missing.json").as_uri())
+    assert update.check(force=True)["latest"] is None
