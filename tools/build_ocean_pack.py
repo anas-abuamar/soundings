@@ -1,14 +1,14 @@
-"""Build the ready-made "Maine Ocean Accounts" collection that ships in the lab release, already indexed, so a new
-user can ask about the database the moment the models are downloaded.
+"""Build the ready-made "Maine Blue Economy" collection that ships in the Blue Economy edition, already indexed, so a
+new user can ask about the database the moment the models are downloaded.
 
     .venv/bin/python tools/build_ocean_pack.py ../maine-ocean-accounts-db build/pack
         [--reuse collections/maine-test/index.sqlite]
 
 It copies the DuckDB database, the 87 dataset cards and the guides from the maine-ocean-accounts-db repository into
-<out>/Maine Ocean Accounts/files/, then indexes them with embeddinggemma (Ollama must be running). --reuse takes the
+<out>/Maine Blue Economy/files/, then indexes them with embeddinggemma (Ollama must be running). --reuse takes the
 vectors of identical passages from an index you already built, which saves most of the ten minutes of embedding.
 
-The result holds NOEP (E16) tables, so it goes only into the private lab release, never into a public download.
+Everything in it is public (December 2026): NOEP (E16), Maine DMR and DaRTS data are republished with permission.
 """
 import argparse
 import datetime as dt
@@ -20,8 +20,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-NAME = "Maine Ocean Accounts"
-GUIDES = {"README.md": "About the Maine ocean accounts database.md", "EXCLUDED.md": "What is left out and why.md",
+NAME = "Maine Blue Economy"
+GUIDES = {"README.md": "About the Maine Blue Economy database.md", "EXCLUDED.md": "What is left out and why.md",
           "docs/CONNECTIONS.md": "How the sources connect.md", "docs/DATASETS.md": "Dataset list.md"}
 
 
@@ -90,8 +90,9 @@ def main():
     (root / "pack.json").write_text(json.dumps({
         "name": NAME, "source": "maine-ocean-accounts-db", "commit": commit,
         "built": dt.date.today().isoformat(), "files": len(s["files"]), "passages": s["chunks"],
-        "tables": s["tables"], "note": "Holds NOEP (E16) tables: share only inside the lab.",
-        "local_only": True}, indent=2))  # so the app never sends its passages to an online service
+        "tables": s["tables"],
+        "note": "Public data: NOEP (E16), Maine DMR and DaRTS republished with permission; cite the original sources."},
+        indent=2))
     con = sqlite3.connect(c.index_path)  # fold the write-ahead log into the index so it ships as one file
     con.execute("PRAGMA wal_checkpoint(TRUNCATE)")
     con.close()

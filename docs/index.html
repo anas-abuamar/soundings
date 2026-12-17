@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Soundings: explore Maine's blue economy data</title>
+<meta name="description" content="A free app from Bigelow Laboratory that answers questions about Maine's blue economy data, and your own files, on your own computer.">
+<style>
+  :root {
+    --navy: #183C68; --sky: #1D95D3; --link: #0067A3; --ink: #1c2530; --muted: #5a6675; --line: #dde3ea;
+    --bg: #ffffff; --soft: #f3f7fb; --card: #ffffff;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --navy: #9cc7ee; --sky: #4fb3ea; --link: #7cc4f2; --ink: #e8edf2; --muted: #a8b3bf; --line: #2c3a48;
+            --bg: #0f1720; --soft: #15212d; --card: #182634; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 17px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+         color: var(--ink); background: var(--bg); }
+  a { color: var(--link); }
+  h1, h2, h3 { font-family: "DIN Alternate", "Bahnschrift", "DIN", -apple-system, "Segoe UI", sans-serif;
+               color: var(--navy); line-height: 1.2; letter-spacing: .01em; }
+  h1 { font-size: clamp(2rem, 5vw, 3rem); margin: 0 0 .4rem; }
+  h2 { font-size: 1.7rem; margin: 0 0 1rem; }
+  h3 { font-size: 1.15rem; margin: 0 0 .4rem; }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 0 24px; }
+  header { background: var(--soft); border-bottom: 1px solid var(--line); padding: 56px 0 40px; }
+  .lede { font-size: 1.2rem; color: var(--muted); max-width: 46rem; margin: 0 0 1.6rem; }
+  .buttons { display: flex; flex-wrap: wrap; gap: 12px; margin: 0 0 1rem; }
+  .btn { display: inline-block; padding: 12px 20px; border-radius: 8px; text-decoration: none; font-weight: 600;
+         border: 1px solid var(--line); color: var(--navy); background: var(--card); }
+  .btn.primary { background: #183C68; border-color: #183C68; color: #fff; }
+  .btn small { display: block; font-weight: 400; opacity: .85; font-size: .8rem; }
+  .note { color: var(--muted); font-size: .95rem; }
+  section { padding: 48px 0; border-bottom: 1px solid var(--line); }
+  .shot { width: 100%; border: 1px solid var(--line); border-radius: 10px; display: block; margin: 12px 0 0; }
+  ol.steps { list-style: none; counter-reset: s; padding: 0; margin: 0; display: grid; gap: 18px; }
+  ol.steps > li { counter-increment: s; display: grid; grid-template-columns: 44px 1fr; gap: 14px; }
+  ol.steps > li::before { content: counter(s); width: 40px; height: 40px; border-radius: 50%; background: #1D95D3;
+                          color: #fff; font-weight: 700; display: grid; place-items: center; font-size: 1.1rem; }
+  ol.steps ul { margin: .4rem 0 0; padding-left: 1.2rem; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 18px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; }
+  .card p { margin: .3rem 0 0; }
+  .ask { display: grid; grid-template-columns: 1fr 1.4fr; gap: 28px; align-items: start; margin: 0 0 40px; }
+  .ask:last-child { margin-bottom: 0; }
+  .q { font-style: italic; color: var(--navy); }
+  code { background: var(--soft); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; font-size: .9em; }
+  details { border: 1px solid var(--line); border-radius: 10px; padding: 12px 18px; margin: 0 0 10px; background: var(--card); }
+  summary { cursor: pointer; font-weight: 600; color: var(--navy); }
+  footer { padding: 32px 0 48px; color: var(--muted); font-size: .9rem; }
+  @media (max-width: 760px) { .ask { grid-template-columns: 1fr; gap: 8px; } header { padding: 36px 0 28px; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <h1>Soundings</h1>
+    <p class="lede">Ask Maine's blue economy data, and your own files, in plain language, on your own computer.
+      Answers come with charts and sources. A free app from Bigelow Laboratory for Ocean Sciences.</p>
+    <div class="buttons">
+      <a class="btn primary" href="https://github.com/anas-abuamar/soundings/releases/download/v0.6.0/soundings-0.6.0-blue-economy.zip">Download Soundings, Blue Economy edition<small>the app and the Maine data, ready to ask · Mac, Windows, Linux</small></a>
+      <a class="btn" href="https://github.com/anas-abuamar/soundings/releases/download/v0.6.0/maine-blue-economy-data-2026-12-16.zip">The data alone<small>DuckDB, CSV, Parquet, a browse page</small></a>
+    </div>
+    <p class="note">Version 0.6.0, December 2026 · <a href="https://github.com/anas-abuamar/soundings">Source code and all releases on GitHub</a></p>
+    <img class="shot" src="screenshots/start.png" alt="Soundings in a browser: starter questions about the Maine data, and the answer modes above the message box">
+  </div>
+</header>
+
+<section id="start">
+  <div class="wrap">
+    <h2>Set it up in three steps</h2>
+    <ol class="steps">
+      <li><div><h3>Unzip the download</h3>
+        Put it anywhere you keep documents, but not in a cloud-synced folder such as iCloud Drive, OneDrive or
+        Dropbox. You get a folder called <code>local-rag</code>.</div></li>
+      <li><div><h3>Double-click <code>start.command</code> (Mac) or <code>start.bat</code> (Windows)</h3>
+        On Linux, run <code>./start.sh</code>. The first time, your computer checks the file because it came from the internet:
+        <ul>
+          <li><b>macOS 15 or later:</b> click <b>Done</b>, open <b>System Settings → Privacy &amp; Security</b>,
+            scroll down and click <b>Open Anyway</b>.</li>
+          <li><b>Older macOS:</b> right-click <code>start.command</code>, choose <b>Open</b>, then <b>Open</b> again.</li>
+          <li><b>Windows:</b> click <b>More info</b>, then <b>Run anyway</b>.</li>
+        </ul></div></li>
+      <li><div><h3>Wait for the one-time setup</h3>
+        Soundings opens in your web browser and downloads what it needs, one item after another, with nothing to
+        click: Ollama (the program that runs AI models on your computer), a search model (620 MB) and a language
+        model sized for your computer (4.6 GB on most laptops). It takes a few minutes on a fast connection. Keep
+        the page open.
+        <img class="shot" src="screenshots/setup.png" alt="The one-time setup checklist: Ollama and the search model are done, the language model is downloading"></div></li>
+    </ol>
+    <p>That's it. Click a starter question, or type your own. Next time, just double-click <code>start.command</code>
+      (or <code>start.bat</code>). Close its window to stop the app.</p>
+  </div>
+</section>
+
+<section id="ask">
+  <div class="wrap">
+    <h2>What you can ask</h2>
+    <div class="ask">
+      <div><h3>How two things relate</h3>
+        <p class="q">"How do Gulf of Maine bottom temperatures relate to Maine lobster landings?"</p>
+        <p>Soundings finds both series, lines them up by year, and works out how closely they move together: year by
+          year, in their changes, and with a delay. It draws them one above the other and lists the data's own
+          cautions. The arithmetic is done by the app, not the AI, so the figures are exact; whether one causes the
+          other is for you to judge.</p></div>
+      <img class="shot" src="screenshots/connect.png" alt="A Connect answer: bottom temperature and lobster landings drawn on a shared year axis, with correlation figures and cautions">
+    </div>
+    <div class="ask">
+      <div><h3>Numbers and trends</h3>
+        <p class="q">"How did the value of Maine lobster landings change from 2010 to 2020?"</p>
+        <p>The answer comes from one database query, shown with a chart and the query itself, so you can check
+          exactly which numbers were used.</p></div>
+      <img class="shot" src="screenshots/tables.png" alt="A numbers answer: the value of Maine lobster landings 2010 to 2020 as a line chart, with its SQL query">
+    </div>
+    <div class="ask">
+      <div><h3>What the documentation says</h3>
+        <p class="q">"Which datasets cover coastal employment, and what caveats come with each?"</p>
+        <p>Every dataset has a card describing its source, coverage and known traps. Answers cite the passages they
+          come from: click a number to read it.</p></div>
+      <img class="shot" src="screenshots/documents.png" alt="A documents answer with numbered citations">
+    </div>
+    <div class="ask">
+      <div><h3>Your own files</h3>
+        <p>Open <b>Knowledge</b>, make a collection, and drop in PDFs, Word and Excel files, CSVs or databases. Ask
+          about them alone or together with the Maine data, summarize or compare papers, and save the best answers
+          to a notebook you can export to Word.</p></div>
+      <img class="shot" src="screenshots/dark.png" alt="Soundings in dark mode">
+    </div>
+  </div>
+</section>
+
+<section id="data">
+  <div class="wrap">
+    <h2>What is in the Maine Blue Economy data</h2>
+    <p>One database with 53,511 time series and 1.9 million values, from 1851 to today. Every number keeps its
+      source, its flags (suppressed, confidential, preliminary) and the known traps in the data.</p>
+    <div class="grid">
+      <div class="card"><h3>Ocean accounts</h3>
+        <p>Maine DMR landings by species, county, town, port and zone; NOAA FOSS; lobster licences and trap tags;
+          aquaculture leases; the ocean economy by sector (NOAA ENOW and NOEP); jobs, wages and income (BLS, Census,
+          BEA); sea temperature, sea level, weather and storms; beaches; trawl surveys; climate indices.</p></div>
+      <div class="card"><h3>The Maine data library</h3>
+        <p>247 fact-checked series gathered to revisit Steneck et al. (2011) "the gilded trap": dependence on
+          lobster, prices and costs, towns and counties most exposed, housing, working waterfront, tourism, markets,
+          finance, workforce, diversification, and the inputs of a blue-economy index.</p></div>
+      <div class="card"><h3>Gulf of Maine water</h3>
+        <p>Monthly temperature, salinity and chlorophyll from the NERACOOS buoys, 30 coastal and offshore
+          stations from the Damariscotta estuary to the Scotian Shelf, and Bigelow's Damariscotta River Time
+          Series (DaRTS).</p></div>
+    </div>
+    <p class="note">Sources, credit lines and permissions: <a href="https://github.com/anas-abuamar/soundings/blob/main/DATA.md">DATA.md</a>.
+      NOEP, Maine DMR and DaRTS data are republished with permission. Please cite the original sources.</p>
+  </div>
+</section>
+
+<section id="without-the-app">
+  <div class="wrap">
+    <h2>Use the data without the app</h2>
+    <div class="grid">
+      <div class="card"><h3>Browse it</h3><p>Unzip <a href="https://github.com/anas-abuamar/soundings/releases/download/v0.6.0/maine-blue-economy-data-2026-12-16.zip">the data download</a>
+        and open <code>browse/index.html</code> in any browser: every dataset's card, series, values and flags,
+        with nothing to install.</p></div>
+      <div class="card"><h3>Excel, R or Python</h3><p>CSV files in <code>export/csv/</code> (split so each opens in
+        Excel) and Parquet files in <code>export/parquet/</code>. Or open <code>db/ocean_accounts.duckdb</code> with
+        DuckDB from R or Python.</p></div>
+      <div class="card"><h3>With Claude or another AI app</h3><p>The data download includes tools for Claude Desktop
+        and other MCP apps (see its <code>KIT_GUIDE.md</code>). With a cloud AI, your questions go to that
+        service.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="faq">
+  <div class="wrap">
+    <h2>Questions</h2>
+    <details><summary>Do I need to install Ollama or anything else?</summary>
+      <p>No. Soundings uses the Ollama you already have, or downloads the official build into its own folder and
+        checks it. It also sets up its own Python. On Linux, install Ollama first:
+        <code>curl -fsSL https://ollama.com/install.sh | sh</code>.</p></details>
+    <details><summary>Does my data leave my computer?</summary>
+      <p>No. The AI models run on your computer, and after the first setup Soundings works without internet. If you
+        choose an online service (below), each question and the passages found for it go to that service.</p></details>
+    <details><summary>My computer is slow or short on space. Can I still use it?</summary>
+      <p>Yes. On the <b>Models</b> page, under <b>Online service</b>, add an API key for OpenAI, Google Gemini,
+        Anthropic Claude, OpenRouter or any OpenAI-compatible service, and it writes the answers. Search still runs
+        on your computer, so you only need the 620 MB search model.</p></details>
+    <details><summary>Which computers does it run on?</summary>
+      <p>Macs (Intel and Apple silicon), Windows and Linux. A laptop with 8 GB of memory runs the smallest model;
+        an Apple-silicon Mac with 16 GB or more can use a bigger one, chosen on the Models page. It has been tested
+        on an Intel Mac; Apple-silicon Macs, Windows and Linux have had less testing, so please report problems on
+        <a href="https://github.com/anas-abuamar/soundings/issues">GitHub</a>.</p></details>
+    <details><summary>Can I trust the answers?</summary>
+      <p>Check them, the way you would check a colleague's. Number answers show the query they ran and relationship
+        answers compute their figures exactly, but a small model can still pick the wrong series or misread a
+        passage. Every answer links to its sources.</p></details>
+    <details><summary>Where is the full manual?</summary>
+      <p>In <a href="https://github.com/anas-abuamar/soundings/blob/main/docs/GUIDE.md">the guide</a>: collections,
+        SQL answers, models, privacy, the command line and Python, and troubleshooting.</p></details>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    Made at Bigelow Laboratory for Ocean Sciences, East Boothbay, Maine. Code under the MIT licence; data under their
+    original holders' terms. <a href="https://github.com/anas-abuamar/soundings">github.com/anas-abuamar/soundings</a>
+  </div>
+</footer>
+</body>
+</html>

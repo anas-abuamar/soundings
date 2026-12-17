@@ -127,7 +127,11 @@ def _numeric_type(t):
 
 # -- describing tables at index time --------------------------------------------------------------------------------
 def profile(con, rel):
-    """Columns, types, ranges, small sets of values and two sample rows of one table, for the model's prompt."""
+    """Columns, types, ranges, small sets of values and two sample rows of one table, for the model's prompt.
+    One thread, so the sample rows (and the order of a view's rows) are the same every time the index is built:
+    with several threads DuckDB returns LIMIT rows in no fixed order, and a different sample row can change the
+    SQL a small model writes."""
+    con.execute("SET threads TO 1")
     cols = [{"name": c[0], "type": c[1]} for c in con.execute(f"DESCRIBE SELECT * FROM {rel}").fetchall()]
     n = con.execute(f"SELECT count(*) FROM {rel}").fetchone()[0]
     shown = cols[:60]

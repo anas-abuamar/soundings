@@ -172,7 +172,7 @@ class Collection:
     @property
     def local_only(self):
         """True for a collection whose passages must never go to an online service: one marked so in its settings,
-        or a ready-made pack that holds data shared with the lab only (the Maine Ocean Accounts pack: NOEP)."""
+        or a ready-made pack marked local_only (the lab packs of 0.3-0.5 held NOEP tables before they were public)."""
         if str(self.settings.get("local_only")).lower() in ("true", "1", "yes"):
             return True
         try:

@@ -5,7 +5,7 @@
     python -m localrag link papers ~/Documents/PDFs     index a folder, file or database where it is
     python -m localrag update papers                    read, chunk and embed anything new or changed
     python -m localrag ask papers "What did we find about X?"
-    python -m localrag ask "papers+Maine Ocean Accounts" "X?"   ask several collections at once (join with +)
+    python -m localrag ask "papers+Maine Blue Economy" "X?"   ask several collections at once (join with +)
     python -m localrag ask data "Total landings by year since 2015?" --mode tables     answer with a SQL query
     python -m localrag search papers "X"                show the passages a question would retrieve
     python -m localrag tables data                      list the tables SQL questions can use

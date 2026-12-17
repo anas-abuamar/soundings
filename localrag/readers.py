@@ -184,6 +184,7 @@ def _string(value):
 
 
 def _duck_tables(con, notes, max_rows, relations):
+    con.execute("SET threads TO 1")  # rows in the same order on every build (see sql.profile)
     for title, rel in relations:
         n = con.execute(f"SELECT count(*) FROM {rel}").fetchone()[0]
         limit = "" if n <= max_rows else f" LIMIT {TABLE_SAMPLE_ROWS}"

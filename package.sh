@@ -1,23 +1,23 @@
 #!/usr/bin/env bash
 # Build the zips to share:
-#   ./package.sh         ->  ../dist/local-rag-<version>.zip       the program only
-#   ./package.sh --lab   ->  ../dist/local-rag-<version>-lab.zip   the program plus the ready-made, already indexed
-#                            "Maine Ocean Accounts" collection (built by tools/build_ocean_pack.py from
-#                            ../maine-ocean-accounts-db if build/pack does not have it yet)
+#   ./package.sh         ->  ../dist/soundings-<version>.zip               the program only
+#   ./package.sh --lab   ->  ../dist/soundings-<version>-blue-economy.zip  the Blue Economy edition: the program plus
+#                            the ready-made, already indexed "Maine Blue Economy" collection (built by
+#                            tools/build_ocean_pack.py from ../maine-ocean-accounts-db if build/pack does not have it)
 # Neither zip holds your own collections, chats or notebooks, the Python setup (.venv, .uv), Ollama (.ollama) or
-# git history. The lab zip holds NOEP (E16) tables: attach it only to the PRIVATE GitHub release, never share it
-# publicly. Bump "version" in pyproject.toml before building a new release.
+# git history. Both are public. Bump "version" in pyproject.toml (and in uv.lock) before building a new release.
+# The zip's top folder is always local-rag, whatever this folder is called (a worktree, say).
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
-NAME="$(basename "$HERE")"
+NAME="local-rag"
 VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' "$HERE/pyproject.toml" | head -1)"
 LAB=0
 SUFFIX=""
-if [ "${1:-}" = "--lab" ]; then LAB=1; SUFFIX="-lab"; shift; fi
+if [ "${1:-}" = "--lab" ]; then LAB=1; SUFFIX="-blue-economy"; shift; fi
 OUT="${1:-$HERE/../dist}"
 mkdir -p "$OUT"
-ZIP="$(cd "$OUT" && pwd)/local-rag-$VERSION$SUFFIX.zip"
-PACK="$HERE/build/pack/Maine Ocean Accounts"
+ZIP="$(cd "$OUT" && pwd)/soundings-$VERSION$SUFFIX.zip"
+PACK="$HERE/build/pack/Maine Blue Economy"
 if [ $LAB = 1 ] && [ ! -f "$PACK/pack.json" ]; then
   REUSE=()
   [ -f "$HERE/collections/maine-test/index.sqlite" ] && REUSE=(--reuse "$HERE/collections/maine-test/index.sqlite")
