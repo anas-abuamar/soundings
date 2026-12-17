@@ -31,7 +31,9 @@ cloud-synced folder, because the indexes can be large and change often). You get
 
 ![The one-time setup: Ollama and the search model are done, the language model is downloading](screenshots/setup.png)
 
-Then ask. A new chat starts on **Maine Blue Economy**, already indexed: try one of the starter questions.
+Then ask. A new chat starts on **Maine Blue Economy** (the ocean accounts and the Gulf of Maine water), already
+indexed; the **Maine data library** (the Gilded Trap library's series) is the other ready-made collection, which you can
+add with **+**: try one of the starter questions.
 - **Your own files:** open **Knowledge** in the sidebar and **make a collection**, one per project ("Lobster
   papers", "Survey data"). Drop files on it, or type the path of a folder or database to read it where it is,
   then click **Update index**.

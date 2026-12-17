@@ -45,8 +45,8 @@ year to year, and with a delay), draws them, and lists the data's own cautions.
 
 ![A Connect answer: Gulf of Maine bottom temperature and Maine lobster landings](docs/screenshots/connect.png)
 
-**Numbers and trends.** "How did the value of Maine lobster landings change from 2010 to 2020?" The answer comes
-from one database query, shown with its chart so you can check it.
+**Numbers and trends.** A how-much or by-year question becomes one database query, shown with its result as a
+chart and the query itself, so you can check exactly which numbers were used.
 
 ![A numbers answer: the value of Maine lobster landings as a chart with its query](docs/screenshots/tables.png)
 
@@ -73,6 +73,10 @@ known traps:
 - **Gulf of Maine water:** monthly temperature, salinity and chlorophyll from the NERACOOS buoys, 30 coastal and
   offshore stations, and Bigelow's Damariscotta River Time Series (DaRTS).
 
+In the app this is two ready-made collections: **Maine Blue Economy** (the ocean accounts and the Gulf of Maine
+water, where new chats start) and **Maine data library** (the library's series). Ask either one, or both at once by
+adding the other with **+** above the message box.
+
 [DATA.md](DATA.md) lists the sources, how to credit them, and what is left out.
 
 ## Good to know
@@ -83,8 +87,10 @@ known traps:
   into its own folder. On Linux, install Ollama first: `curl -fsSL https://ollama.com/install.sh | sh`.
 - **A slow or full computer?** On the **Models** page you can let an online service (OpenAI, Gemini, Claude,
   OpenRouter, with your own API key) write the answers instead of a local model. Search still runs on your computer.
-- **Check the numbers.** Every number answer shows its query, and Connect computes its figures itself, but a small
-  model can still pick the wrong series: read the query and the sources.
+- **Check the numbers.** Connect computes its figures itself, so they are exact for the series it picked (it names
+  them, and **Use another series…** swaps one). A numbers answer shows its SQL query: the small default model often
+  picks the wrong series or adds up the wrong rows, so read the query, or choose a bigger model (Models page) or an
+  online service for SQL questions.
 - Tested on an Intel Mac. Apple-silicon Macs, Windows and Linux are supported but have had less testing; please
   report problems in
   [Issues](https://github.com/anas-abuamar/soundings/issues).

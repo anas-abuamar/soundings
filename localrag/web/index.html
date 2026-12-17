@@ -1224,17 +1224,18 @@ function showChat() {
 }
 
 const chosen = () => S.chat.collections.map(collectionInfo).filter(Boolean);
-const OCEAN = "Maine Ocean Accounts";  // the ready-made collection in the lab download
-const OCEAN_QUESTIONS = [  // each one checked with gemma4:e2b on 2026-11-19: cited, on point
+const OCEAN = "Maine Blue Economy";  // the ready-made collections in the Blue Economy edition
+const LIBRARY = "Maine data library";
+const OCEAN_QUESTIONS = [  // each one checked with gemma4:e2b on 2026-12-16: cited, on point; a third item picks
   ["Across fields: temperature and lobster", "How do Gulf of Maine bottom temperatures relate to Maine lobster landings?"],
   ["Across fields: temperature and cod", "How do Gulf of Maine bottom temperatures relate to cod biomass?"],
-  ["Fisheries trend", "How did the value of Maine lobster landings change from 2010 to 2020?"],
+  ["Lobster economics: price and bait", "How does the price of Maine lobster relate to the price of herring bait?", LIBRARY],
+  ["Gulf of Maine water", "What is the Damariscotta River Time Series (DaRTS), and what does it measure?"],
   ["Employment", "Why do QCEW employment counts miss most Maine lobster harvesters?"],
-  ["Data sources", "Which datasets cover coastal employment, and what caveats come with each?"],
-  ["Data quality", "What is the WITHHELD FOR CONFIDENTIALITY problem in NOAA FOSS data?"]];
+  ["Data sources", "Which datasets cover coastal employment, and what caveats come with each?"]];
 function suggestions() {
   const cs = chosen();
-  if (cs.some((c) => c.name === OCEAN)) return OCEAN_QUESTIONS;
+  if (cs.some((c) => c.name === OCEAN || c.name === LIBRARY)) return OCEAN_QUESTIONS;
   const list = [["Overview", "What are the main topics in these files?"], ["Methods", "Which methods and data sources do these documents use?"]];
   if (cs.some((c) => c.tables)) list.push(["Size", "How many rows are in the biggest table?"], ["Trend", "How did the totals change by year since 2015?"]);
   return list;
@@ -1252,7 +1253,7 @@ function renderThread(jump) {
       : ocean ? `Choose a collection below, or start with the ${OCEAN}.` : "Choose a collection below to begin.";
     const qs = cs.length ? suggestions() : ocean ? OCEAN_QUESTIONS : [];
     th.innerHTML = `<div class="empty"><span class="logo">${logo()}</span><h1>What would you like to know?</h1><p class="muted">${sub}</p>
-      ${qs.length ? `<div class="suggest">${qs.map(([t, q]) => `<button type="button" data-suggest="${esc(q)}"${ocean ? ` data-pick="${esc(OCEAN)}"` : ""}><b>${t}</b>${esc(q)}</button>`).join("")}</div>` : ""}</div>`;
+      ${qs.length ? `<div class="suggest">${qs.map(([t, q, pick]) => `<button type="button" data-suggest="${esc(q)}"${pick || ocean ? ` data-pick="${esc(pick || OCEAN)}"` : ""}><b>${t}</b>${esc(q)}</button>`).join("")}</div>` : ""}</div>`;
     th.style.display = "grid";
     return;
   }
