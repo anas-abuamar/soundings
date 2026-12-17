@@ -34,6 +34,10 @@
   .note { color: var(--muted); font-size: .95rem; }
   pre.cmd { background: #0f1720; color: #e8edf2; border-radius: 8px; padding: 14px 16px; overflow-x: auto;
             font-size: .95rem; margin: 8px 0 10px; }
+  .strip { padding: 28px 0; }
+  a.card.link { text-decoration: none; color: inherit; display: block; }
+  a.card.link:hover { border-color: #1D95D3; }
+  .steps3 { margin: 18px 0 8px; }
   pre.cmd code { background: none; border: 0; padding: 0; color: inherit; font-size: inherit; }
   section { padding: 48px 0; border-bottom: 1px solid var(--line); }
   .shot { width: 100%; border: 1px solid var(--line); border-radius: 10px; display: block; margin: 12px 0 0; }
@@ -70,6 +74,18 @@
   </div>
 </header>
 
+
+<section id="what" class="strip">
+  <div class="wrap grid">
+    <a class="card link" href="#ask"><h3>Explore the Maine data</h3><p>Ask how fisheries, jobs, tourism, housing and the
+      Gulf of Maine's water relate, and get charts, figures and the data's own cautions.</p></a>
+    <a class="card link" href="#agents"><h3>Build your own agents</h3><p>Name an assistant for a job, such as writing
+      readable code from your project, analysing the data or reviewing papers, and share it.</p></a>
+    <a class="card link" href="#ask-files"><h3>Ask your own files</h3><p>PDFs, Word, Excel, CSVs, databases and code,
+      searched privately on your computer, with every answer citing its sources.</p></a>
+  </div>
+</section>
+
 <section id="start">
   <div class="wrap">
     <h2>Easiest on a Mac: one command</h2>
@@ -105,21 +121,6 @@
   </div>
 </section>
 
-<section id="remove">
-  <div class="wrap">
-    <h2>Remove it</h2>
-    <p>Close Soundings, then double-click <code>uninstall.command</code> (Mac) or <code>uninstall.bat</code> (Windows)
-      in the <code>local-rag</code> folder; on Linux run <code>bash uninstall.sh</code> there. It asks before each step:</p>
-    <ol>
-      <li><b>The AI models Soundings downloads</b> (about 5 GB, which Ollama keeps in <code>.ollama</code> in your home
-        folder). Models you added yourself are kept. If you used these same models before Soundings, answer no.</li>
-      <li><b>The <code>local-rag</code> folder</b>: the app, its Python, its own copy of Ollama, and your chats,
-        notebooks and collections.</li>
-    </ol>
-    <p>Soundings changes nothing else on your computer: no system folders, nothing that starts by itself, no
-      administrator password.</p>
-  </div>
-</section>
 
 <section id="ask">
   <div class="wrap">
@@ -147,23 +148,59 @@
           come from: click a number to read it.</p></div>
       <img class="shot" src="screenshots/documents.png" alt="A documents answer with numbered citations">
     </div>
-    <div class="ask">
-      <div><h3>Your own named agents</h3>
-        <p>On the <b>Agents</b> page, set up an assistant for a job and give it a name: the model it runs on, its
-          instructions, the collections it knows, and whether it answers only from them or may also use what the model
-          knows. Start from a template (<b>Readable code writer</b>, <b>Maine data analyst</b>, <b>Paper reviewer</b>),
-          choose it in the menu like a model, and export it to a file to share with colleagues.</p>
-        <p>The readable code writer reads your own project's code and writes plain, commented code that follows it,
-          so people can review and change it. Give it a bigger model than the default for good code.</p></div>
-      <img class="shot" src="screenshots/agents.png" alt="The Agents page: your agents, and templates for a new one">
-    </div>
-    <div class="ask">
+    <div class="ask" id="ask-files">
       <div><h3>Your own files</h3>
         <p>Open <b>Knowledge</b>, make a collection, and drop in PDFs, Word and Excel files, CSVs or databases. Ask
           about them alone or together with the Maine data, summarize or compare papers, and save the best answers
           to a notebook you can export to Word.</p></div>
       <img class="shot" src="screenshots/dark.png" alt="Soundings in dark mode">
     </div>
+  </div>
+</section>
+
+<section id="agents">
+  <div class="wrap">
+    <h2>Build your own agents</h2>
+    <p>An agent is an assistant you set up for one job and give a name. You choose the model it runs on (on your
+      computer, a model you fine-tuned yourself, or an online one), write its instructions, pick the collections it
+      knows, and decide whether it answers only from them, with citations, or may also use what the model knows.</p>
+    <div class="grid steps3">
+      <div class="card"><h3>1. Pick a starting point</h3><p>Open <b>Agents</b> in the sidebar and choose a template,
+        or start from scratch.</p></div>
+      <div class="card"><h3>2. Make it yours</h3><p>Give it a name, choose its model and its collections, and edit
+        its instructions.</p></div>
+      <div class="card"><h3>3. Ask it</h3><p>Choose it in the menu at the top, like a model. It brings its collections
+        and its way of answering with it.</p></div>
+    </div>
+    <img class="shot" src="screenshots/agents.png" alt="The Agents page: your agents, and four templates for a new one">
+    <h3 style="margin-top:28px">Starting points</h3>
+    <div class="grid">
+      <div class="card"><h3>Readable code writer</h3><p>Reads your project's code (link the folder in Knowledge) and
+        writes plain, commented code that follows it, so people can review and change it. Then it says what changed
+        and how to check it.</p></div>
+      <div class="card"><h3>Maine data analyst</h3><p>Explains the Maine Blue Economy data for non-specialists, with
+        numbers, units, years and the data's cautions.</p></div>
+      <div class="card"><h3>Paper reviewer</h3><p>Reads your papers and reports: what they claim, the evidence behind
+        it, and where it is thin, with citations.</p></div>
+    </div>
+    <div class="ask" style="margin-top:28px">
+      <div><h3>An example</h3>
+        <p>A "Tidy Coder" agent, given Soundings' own code, was asked: <span class="q">"Add a function to agents.py
+          that returns the names of all saved agents that use a given model, sorted by name."</span> It found the
+          project's own helpers and answered with a short, documented function that reuses them, then explained how
+          to check it.</p>
+        <p class="note">Good code needs a bigger model than the default: for example qwen2.5-coder:7b or larger on the
+          Models page, or an online model. On a laptop without a graphics card, an answer like this one takes a few
+          minutes.</p></div>
+      <pre class="cmd"><code>def agents_using_model(model):
+    """Return the names of all saved agents that use a given model,
+    sorted by name."""
+    agents = load()
+    return sorted([a["name"] for a in agents if a["model"] == model])</code></pre>
+    </div>
+    <p><b>Share an agent:</b> export it to a small file and a colleague imports it (they download its model if they do
+      not have it). <b>Use it outside Soundings:</b> tick "Also make an Ollama model" and run it with
+      <code>ollama run</code> followed by its name.</p>
   </div>
 </section>
 
@@ -208,6 +245,22 @@
         and other MCP apps (see its <code>KIT_GUIDE.md</code>). With a cloud AI, your questions go to that
         service.</p></div>
     </div>
+  </div>
+</section>
+
+<section id="remove">
+  <div class="wrap">
+    <h2>Remove it</h2>
+    <p>Close Soundings, then double-click <code>uninstall.command</code> (Mac) or <code>uninstall.bat</code> (Windows)
+      in the <code>local-rag</code> folder; on Linux run <code>bash uninstall.sh</code> there. It asks before each step:</p>
+    <ol>
+      <li><b>The AI models Soundings downloads</b> (about 5 GB, which Ollama keeps in <code>.ollama</code> in your home
+        folder). Models you added yourself are kept. If you used these same models before Soundings, answer no.</li>
+      <li><b>The <code>local-rag</code> folder</b>: the app, its Python, its own copy of Ollama, and your chats,
+        notebooks and collections.</li>
+    </ol>
+    <p>Soundings changes nothing else on your computer: no system folders, nothing that starts by itself, no
+      administrator password.</p>
   </div>
 </section>
 
