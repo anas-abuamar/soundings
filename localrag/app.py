@@ -21,6 +21,7 @@ from pathlib import Path
 
 from . import online, papers, runtime
 from . import agents
+from . import teams
 from . import update
 from .chats import ChatStore
 from .collection import DEFAULTS, Collection, CollectionError, Workspace
@@ -137,7 +138,10 @@ def restart():
 
 
 def base_model(model):
-    """The model an agent runs on, for a model value that names one; any other value unchanged."""
+    """The model an agent runs on, for a model value that names one (a team: its first member's); else unchanged."""
+    team = teams.resolve(model)
+    if team:
+        model = agents.PREFIX + team["members"][0]
     agent = agents.resolve(model)
     return agent["model"] if agent else model
 
@@ -316,7 +320,10 @@ class Handler(BaseHTTPRequestHandler):
             if parts == ["api", "update", "progress"]:
                 return self.send_json(dict(update.STATE))
             if parts == ["api", "agents"]:
-                return self.send_json({"agents": agents.load(), "templates": agents.TEMPLATES})
+                return self.send_json({"agents": agents.load(), "templates": agents.TEMPLATES,
+                                       "teams": [{**t, "about": teams.describe(t), "steps": teams.steps_planned(t)}
+                                                 for t in teams.load()],
+                                       "team_templates": teams.TEMPLATES})
             if len(parts) == 4 and parts[:2] == ["api", "agents"] and parts[3] == "export":
                 return self.send_json(agents.export(parts[2]))
             if parts == ["api", "chats"]:
@@ -338,7 +345,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json({**c.status(), "job": job, "table_list": tables, "local_only": c.local_only,
                                        "local_only_fixed": fixed})
             self.send_json({"error": "not found"}, 404)
-        except (CollectionError, agents.AgentError) as e:
+        except (CollectionError, agents.AgentError, teams.TeamError) as e:
             self.send_json({"error": str(e)}, 400)
         except Exception as e:
             traceback.print_exc()
@@ -392,6 +399,15 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(start_update(update.apply))
             if parts == ["api", "update", "undo"]:
                 return self.send_json(start_update(update.undo))
+            if parts == ["api", "teams"]:
+                return self.send_json(teams.save(self.body_json()))
+            if parts == ["api", "teams", "template"]:
+                data = self.body_json()
+                team, made = teams.from_template(str(data.get("template", "")), str(data.get("model", "")))
+                return self.send_json({"team": team, "made": made})
+            if len(parts) == 4 and parts[:2] == ["api", "teams"] and parts[3] == "delete":
+                teams.delete(parts[2])
+                return self.send_json({"deleted": parts[2]})
             if parts == ["api", "agents"]:
                 return self.send_json(save_agent(self.body_json()))
             if parts == ["api", "agents", "import"]:
@@ -412,7 +428,7 @@ class Handler(BaseHTTPRequestHandler):
             if len(parts) == 4 and parts[:2] == ["api", "notes"]:
                 return self.note_action(NotebookStore(), int(parts[2]), parts[3], self.body_json())
             self.send_json({"error": "not found"}, 404)
-        except (CollectionError, ModelError, agents.AgentError) as e:
+        except (CollectionError, ModelError, agents.AgentError, teams.TeamError) as e:
             self.send_json({"error": str(e)}, 400)
         except Exception as e:
             traceback.print_exc()
@@ -558,8 +574,10 @@ class Handler(BaseHTTPRequestHandler):
                 elif "note" in event:
                     meta.setdefault("notes", []).append(event["note"])
                 else:
+                    if "team_step" in event:
+                        meta.setdefault("team_steps", []).append(event["team_step"])
                     meta.update({k: v for k, v in event.items()
-                                 if k in ("route", "sources", "tables", "searched", "connect", "agent")})
+                                 if k in ("route", "sources", "tables", "searched", "connect", "agent", "team")})
                 line(event)
         except (BrokenPipeError, ConnectionResetError):
             stopped = True

@@ -79,6 +79,36 @@ TEMPLATES = {
         "top_k": 8,
         "advice": "Give it a collection of PDFs. The Tools button (summarize, tabulate, compare) also works with it.",
     },
+    "code-reviewer": {
+        "title": "Code reviewer",
+        "description": "Reviews code for correctness and readability, and says exactly what to change.",
+        "name": "Code Reviewer",
+        "instructions": "You review code the way a careful senior colleague would. Check, in this order: does it do "
+                        "what was asked, and is it correct (edge cases, errors, off-by-one, wrong types)? Does it fit "
+                        "the project's own code in the sources (names, helpers, layout)? Is it readable: clear names, "
+                        "short functions, comments that explain why, no needless cleverness? For each problem, quote "
+                        "the line, say why it matters and what to change. Be specific and brief. Before asking for a "
+                        "check, read the project's helpers in the sources: do not ask for checks they already make, "
+                        "and follow the project's own way of reporting errors (no print() in library code). Prefer "
+                        "fewer, real problems over a long list. Do not rewrite the code yourself.",
+        "grounding": "guided",
+        "mode": "documents",
+        "top_k": 6,
+        "advice": "Pair it with the readable code writer in a team (Code with a reviewer). Give it the same code collection.",
+    },
+    "plain-writer": {
+        "title": "Plain-language writer",
+        "description": "Turns technical answers into short, clear text for the public, keeping every number exact.",
+        "name": "Plain Writer",
+        "instructions": "You rewrite technical answers for people who are not specialists: harvesters, town staff, "
+                        "students, the public. Use short sentences and everyday words, explain any term you must keep, "
+                        "keep every number with its unit and year exactly as given, keep the cautions, and end with "
+                        "one sentence on what the numbers do not show.",
+        "grounding": "guided",
+        "mode": "documents",
+        "top_k": 3,
+        "advice": "Works best as the last step of a relay team, after an agent that finds the numbers.",
+    },
     "blank": {
         "title": "Start from scratch",
         "description": "Your own name and instructions.",

@@ -177,7 +177,7 @@
       <button type="button" data-copy="cmd">Copy</button>
     </div>
     <p class="note">Or install with this one line in Terminal (Mac, Linux), with no security warnings.
-      Version 0.7.0 · <a href="https://github.com/anas-abuamar/soundings">Source code on GitHub</a></p>
+      Version 0.8.0 · <a href="https://github.com/anas-abuamar/soundings">Source code on GitHub</a></p>
     <div class="frame">
       <div class="bar"><i></i><i></i><i></i><span>127.0.0.1 · Soundings</span></div>
       <img src="screenshots/start.png" alt="Soundings in a browser: starter questions about the Maine data, and the answer modes above the message box">
@@ -309,7 +309,7 @@
 <section class="agents" id="agents">
   <div class="wrap">
     <div class="head">
-      <p class="eyebrow">New in 0.7</p>
+      <p class="eyebrow">Agents and teams</p>
       <h2>Build your own agents</h2>
       <p class="lead">An agent is an assistant you set up for one job and give a name: the model it runs on (on your
         computer, one you fine-tuned, or online), its instructions, the collections it knows, and whether it answers
@@ -340,6 +340,23 @@
       <div class="card"><div class="icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></div><h3>Maine data analyst</h3><p>Explains the data for non-specialists, with numbers, units, years and the data's cautions.</p></div>
       <div class="card"><div class="icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 3h8l4 4v14H6z"/><path d="M9 13h6M9 17h4"/></svg></div><h3>Paper reviewer</h3><p>What your papers claim, the evidence behind it, and where it is thin, with citations.</p></div>
       <div class="card"><div class="icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></svg></div><h3>Share it</h3><p>Export an agent to a small file for a colleague, or make it an Ollama model to run with <code>ollama run</code>.</p></div>
+    </div>
+    <div class="row2" style="margin-top:56px">
+      <div>
+        <p class="eyebrow">New in 0.8</p>
+        <h3 style="font-size:1.5rem">Agents that work as a team</h3>
+        <p class="muted">Put several agents on one question. In a <b>panel</b> each answers and a lead combines; in a
+          <b>relay</b> each takes the previous one's work a step further; with a <b>writer and reviewer</b> one drafts,
+          the other critiques, and the writer revises. Every step shows in the answer.</p>
+        <p class="note">Ready-made: Code with a reviewer · Data question, explained · Data and papers panel. Steps run
+          one after another, so a team takes several times as long as one answer.</p>
+      </div>
+      <div class="grid" style="grid-template-columns:1fr">
+        <div class="card"><h3>Code with a reviewer</h3><p>Tidy Coder drafts the code, Code Reviewer checks correctness
+          and readability, Tidy Coder revises.</p></div>
+        <div class="card"><h3>Data question, explained</h3><p>The data analyst finds the numbers and their cautions; a
+          plain-language writer turns them into a short summary anyone can read.</p></div>
+      </div>
     </div>
     <img class="shot" style="margin-top:40px" src="screenshots/agents.png" alt="The Agents page: your agents, and four templates for a new one">
   </div>

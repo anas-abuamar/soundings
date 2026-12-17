@@ -34,6 +34,18 @@ agent also sees the last three turns of the chat, so "now make it shorter" works
 `collections/agents.json`. **Export** writes one agent to a file (`<name>.soundings-agent.json`) with its model's
 name, not the model; **Import an agent file** adds it, and says if its model still has to be downloaded.
 
+**Agent teams.** On the Agents page, under **Teams**, make a team of two to five agents, or a ready-made one (it
+adds the agents it needs, on the model you pick). A team is chosen in the menu like a model, and works in one of three
+ways:
+- **Panel**: each member answers the question its own way (its model, instructions and collections, through the
+  usual documents, SQL or Connect answer); the lead then combines the answers, saying where they agree and differ.
+- **Relay**: the first member answers; each next one takes the previous one's work and does its own step with it
+  (for example, the data analyst finds the numbers and the plain-language writer explains them).
+- **Writer and reviewer**: the writer drafts, the reviewer critiques, the writer revises; one to three rounds.
+The answer shows a box with each finished step (open one to read it, with its sources or query); the last step is the
+answer below it, and the chat keeps them all. Steps run one after another: a team of three on a laptop without a
+graphics card takes 10 to 20 minutes. Teams are kept in `collections/teams.json`.
+
 **Code as knowledge.** Collections read source code (`.py`, `.R`, `.jl`, `.js`, `.ts`, `.java`, `.c`, `.cpp`,
 `.go`, `.rs`, `.sql`, `.sh`, `.yaml`, `.toml`, `.Rmd`, `.qmd` and more) and Jupyter notebooks. A file becomes one
 passage per top-level function or class (with the comments just above it), plus the lines before the first one;

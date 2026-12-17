@@ -96,6 +96,11 @@ scratch, then choose it in the menu at the top like a model. Export an agent to 
 imports it. The readable code writer follows your own project's code (link the folder in Knowledge) and writes plain,
 commented code that people can review and change; give it a bigger model than the default for good code.
 
+**Agent teams.** Put agents to work together on one question: a **panel** (each answers, a lead combines), a
+**relay** (each takes the previous one's work a step further) or a **writer and reviewer** (draft, critique,
+revision). Ready-made teams: **Code with a reviewer**, **Data question, explained** and **Data and papers panel**.
+Each step shows in the answer; steps run one after another, so a team takes several times as long as one answer.
+
 ## What is in the Maine Blue Economy database
 
 One file with 53,511 time series and 1.9 million values, from 1851 to today, each with its source, flags and

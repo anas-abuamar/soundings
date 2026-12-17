@@ -1283,3 +1283,95 @@ def test_update_refuses_checkouts_and_wrong_downloads(app_copy, tmp_path, monkey
     # unreachable GitHub: no update offered, no error
     monkeypatch.setattr(update, "API", (tmp_path / "missing.json").as_uri())
     assert update.check(force=True)["latest"] is None
+
+
+# -- agent teams (0.8.0) ----------------------------------------------------------------------------------------
+@pytest.fixture
+def team_setup(home, tmp_path, monkeypatch):
+    from localrag import agents
+    src = tmp_path / "proj"
+    src.mkdir()
+    (src / "boats.py").write_text(PY_SOURCE)
+    c = Collection.create("My code")
+    c.link(src)
+    c.update()
+    calls = []
+
+    def chat(self, model, messages, **kw):  # each agent says who it is and what it was asked to do
+        system, user = messages[0]["content"], messages[-1]["content"]
+        who = system.split(",")[0].replace("You are ", "")
+        kind = ("combine" if "lead a panel" in system else "review" if "You review a draft" in system
+                else "revise" if "Revise your draft" in system else "relay" if "step in a relay" in system else "answer")
+        calls.append((who, kind, model, user))
+        return iter([f"{who}:{kind}"])
+
+    monkeypatch.setattr(Models, "chat", chat)
+    for name, grounding in (("Writer", "guided"), ("Checker", "guided"), ("Analyst", "strict")):
+        agents.save({"name": name, "model": "gemma4:e2b", "instructions": f"{name} does its job.",
+                     "grounding": grounding, "mode": "documents", "collections": ["My code"]})
+    return calls
+
+
+def run_team(team_id, question="Add a docstring to haul"):
+    from localrag.collection import Workspace
+    events = list(Workspace.open(["My code"]).ask(question, "team:" + team_id))
+    steps = [e["team_step"] for e in events if "team_step" in e]
+    text = "".join(e.get("text", "") for e in events)
+    return events, steps, text
+
+
+def test_teams_are_checked_saved_and_deleted(team_setup):
+    from localrag import teams
+    with pytest.raises(teams.TeamError, match="at least two"):
+        teams.save({"name": "Solo", "pattern": "panel", "members": ["writer"]})
+    with pytest.raises(teams.TeamError, match="do not exist"):
+        teams.save({"name": "Ghosts", "pattern": "relay", "members": ["writer", "nobody"]})
+    with pytest.raises(teams.TeamError, match="exactly two"):
+        teams.save({"name": "Crowd", "pattern": "review", "members": ["writer", "checker", "analyst"]})
+    with pytest.raises(teams.TeamError, match="taken"):
+        teams.save({"name": "Writer", "pattern": "relay", "members": ["writer", "checker"]})
+    t = teams.save({"name": "Pair", "pattern": "review", "members": ["writer", "checker"], "rounds": 9})
+    assert (t["id"], t["rounds"], teams.steps_planned(t)) == ("pair", 3, 7)
+    assert teams.describe(t) == "Writer writes, Checker reviews, 3 rounds"
+    teams.delete("pair")
+    assert teams.load() == []
+    with pytest.raises(teams.TeamError, match="no team"):
+        teams.resolve("team:pair")
+
+
+def test_a_review_team_drafts_reviews_and_revises(team_setup):
+    from localrag import teams
+    teams.save({"name": "Pair", "pattern": "review", "members": ["writer", "checker"], "rounds": 1})
+    events, steps, text = run_team("pair")
+    assert next(e["team"] for e in events if "team" in e)["steps"] == 3
+    assert [(s["agent"], s["role"]) for s in steps] == [("Writer", "draft"), ("Checker", "review"), ("Writer", "revision")]
+    assert text == "Writer:revise"  # only the last step streams as the answer
+    kinds = [(w, k) for w, k, _, _ in team_setup]
+    assert kinds == [("Writer", "answer"), ("Checker", "review"), ("Writer", "revise")]
+    assert "Writer:answer" in team_setup[1][3] and "Checker:review" in team_setup[2][3]  # each step sees the last
+    assert any(e.get("stage", "").startswith("Step 2 of 3: Checker") for e in events)
+
+
+def test_panel_and_relay_teams(team_setup):
+    from localrag import teams
+    teams.save({"name": "Panel", "pattern": "panel", "members": ["analyst", "writer"], "lead": "checker"})
+    _, steps, text = run_team("panel", "What is RATE?")
+    assert [(s["agent"], s["role"]) for s in steps] == [("Analyst", "answer"), ("Writer", "answer"),
+                                                        ("Checker", "combined answer")]
+    assert text == "Checker:combine" and "### Analyst" in team_setup[-1][3]
+    team_setup.clear()
+    teams.save({"name": "Chain", "pattern": "relay", "members": ["analyst", "writer", "checker"]})
+    _, steps, text = run_team("chain", "What is RATE?")
+    assert [s["role"] for s in steps] == ["answer", "next step", "next step"] and text == "Checker:relay"
+    assert "Previous step, by Writer" in team_setup[-1][3]
+
+
+def test_ready_made_teams_add_the_agents_they_need(home, monkeypatch):
+    from localrag import agents, teams
+    team, made = teams.from_template("code-review", "gemma4:e2b")
+    assert made == ["Tidy Coder", "Code Reviewer"] and team["pattern"] == "review"
+    assert [agents.get(m)["template"] for m in team["members"]] == ["readable-code", "code-reviewer"]
+    again, made2 = teams.from_template("code-review", "gemma4:e2b")  # reuses the agents, names the team anew
+    assert made2 == [] and again["id"] != team["id"] and again["members"] == team["members"]
+    panel, _ = teams.from_template("literature-panel", "gemma4:e2b")
+    assert agents.get(panel["lead"])["template"] == "paper-reviewer"

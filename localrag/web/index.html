@@ -315,6 +315,12 @@ dialog.dlg::backdrop { background: rgba(0, 0, 0, .35); }
 .list li { display: flex; gap: 8px; align-items: center; padding: 7px 2px; border-bottom: 1px solid var(--border); font-size: 14px; }
 .list .name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .list .sub { display: block; font-size: 12px; color: var(--muted); }
+.team-box { border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; margin: 6px 0 10px; display: grid; gap: 4px; }
+.team-title { display: flex; align-items: center; gap: 6px; font-size: 13.5px; } .team-title svg { width: 16px; height: 16px; }
+.team-title .muted { margin-left: 4px; }
+.team-step summary { cursor: pointer; font-size: 13.5px; padding: 3px 0; }
+.team-step .md { font-size: 14px; border-left: 2px solid var(--border); padding-left: 10px; margin: 4px 0 8px; }
+.team-sql { font-size: 12px; white-space: pre-wrap; background: var(--surface-2, rgba(127,127,127,.08)); padding: 6px 8px; border-radius: 6px; }
 .agent-form textarea { width: 100%; min-height: 220px; resize: vertical; line-height: 1.5; font-size: 13.5px; }
 .agent-form .checks { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 14px; }
 .templates { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; }
@@ -468,8 +474,8 @@ async function refreshStatus() {
   // an agent's own Ollama model (made for use outside Soundings) is not listed: the agent itself is
   const made = new Set((S.agents || []).filter((a) => a.ollama_model).flatMap((a) => [a.ollama_model, a.ollama_model + ":latest"]));
   const local = (st.chat_models || []).filter((m) => !made.has(m)), labels = modelLabels(local, st.recommended), net = st.online?.models || [];
-  const agentValues = (S.agents || []).map((a) => "agent:" + a.id);
-  const models = [...local, ...net, ...agentValues];
+  const agentValues = (S.agents || []).map((a) => "agent:" + a.id), teamValues = (S.teams || []).map((x) => "team:" + x.id);
+  const models = [...local, ...net, ...agentValues, ...teamValues];
   const want = [S.model, st.recommended].find((m) => m && models.includes(m)) || local.find((m) => isAssistant(m)) || models[0] || "";
   S.model = want;
   const opt = (m) => `<option value="${esc(m)}" title="Language model: ${esc(m)}" ${m === want ? "selected" : ""}>${esc(labels[m] || modelName(m))}</option>`;
@@ -477,7 +483,8 @@ async function refreshStatus() {
   $("modelSelect").innerHTML = (!models.length ? `<option value="">${ASSISTANT}</option>`
     : own.map(opt).join("") + (other.length ? `<optgroup label="Other models on this computer">${other.map(opt).join("")}</optgroup>` : "")
       + (net.length ? `<optgroup label="Online: ${esc(st.online.host)}">${net.map(opt).join("")}</optgroup>` : "")
-      + (agentValues.length ? `<optgroup label="Your agents">${agentValues.map(opt).join("")}</optgroup>` : ""))
+      + (agentValues.length ? `<optgroup label="Your agents">${agentValues.map(opt).join("")}</optgroup>` : "")
+      + (teamValues.length ? `<optgroup label="Your teams">${teamValues.map(opt).join("")}</optgroup>` : ""))
     + (st.server ? `<option disabled>──────────</option><option value="${MANAGE}">Manage models…</option>` : "");
   $("modelSelect").disabled = !st.server;
   sizeModelPick();
@@ -497,6 +504,7 @@ $("modelSelect").onchange = (e) => {
   useAgentSetup(agentOf(S.model));
 };
 const agentOf = (m) => String(m || "").startsWith("agent:") ? (S.agents || []).find((a) => "agent:" + a.id === m) : null;
+const teamOf = (m) => String(m || "").startsWith("team:") ? (S.teams || []).find((x) => "team:" + x.id === m) : null;
 function useAgentSetup(agent) {  // choosing an agent also picks its collections and its answer mode
   if (!agent || !S.chat) return;
   const known = (agent.collections || []).filter((n) => collectionInfo(n));
@@ -504,13 +512,15 @@ function useAgentSetup(agent) {  // choosing an agent also picks its collections
   if (agent.mode && agent.mode !== S.mode) { S.mode = agent.mode; store.set("localrag.mode", S.mode); renderComposer(); }
 }
 async function loadAgents() {
-  try { const r = await api("/api/agents"); S.agents = r.agents; S.templates = r.templates; }
-  catch (e) { S.agents = S.agents || []; S.templates = S.templates || {}; }
+  try { const r = await api("/api/agents"); S.agents = r.agents; S.templates = r.templates; S.teams = r.teams || []; S.teamTemplates = r.team_templates || {}; }
+  catch (e) { S.agents = S.agents || []; S.templates = S.templates || {}; S.teams = S.teams || []; S.teamTemplates = S.teamTemplates || {}; }
 }
 const isOnline = (m) => String(m || "").startsWith("online:");
-const modelName = (m) => agentOf(m) ? agentOf(m).name : isOnline(m) ? `${m.slice(7)} · online` : String(m).replace(/:latest$/, "");
+const modelName = (m) => teamOf(m) ? teamOf(m).name : agentOf(m) ? agentOf(m).name : isOnline(m) ? `${m.slice(7)} · online` : String(m).replace(/:latest$/, "");
 function whereAnswersCome() {  // the line under the app's name says when answers come from an online service
   const sub = document.querySelector(".app-name span");
+  const team = teamOf(S.model);
+  if (team) { sub.textContent = `Team · ${team.about}`; return; }
   const agent = agentOf(S.model), base = agent ? agent.model : S.model;
   sub.textContent = (agent ? `Agent on ${modelName(base)} · ` : "")
     + (isOnline(base) ? `Answers from ${S.status?.online?.host || "an online service"}` : agent ? "on this computer" : "Runs privately on this computer");
@@ -672,6 +682,11 @@ async function showAgents(arg) {
       + `<a class="icon-btn" href="#/agents/${enc(a.id)}" title="Edit" aria-label="Edit ${esc(a.name)}">${icon("pencil")}</a>`
       + `<button class="icon-btn" data-export-agent="${esc(a.id)}" title="Export to a file" aria-label="Export ${esc(a.name)}">${icon("download")}</button>`
       + `<button class="icon-btn" data-del-agent="${esc(a.id)}" title="Delete" aria-label="Delete ${esc(a.name)}">${icon("trash")}</button></li>`).join("");
+  const teamList = (S.teams || []).map((x) => `<li><span class="name">${esc(x.name)}<span class="sub">${esc(x.about)} · ${x.steps} steps</span></span>`
+      + `${S.model === "team:" + x.id ? '<span class="chip indexed">In use</span>' : `<button class="btn" data-use-team="${esc(x.id)}">Use</button>`}`
+      + `<button class="icon-btn" data-del-team="${esc(x.id)}" title="Delete" aria-label="Delete ${esc(x.name)}">${icon("trash")}</button></li>`).join("");
+  const teamTpl = Object.entries(S.teamTemplates || {}).map(([id, x]) =>
+    `<button type="button" data-team-template="${esc(id)}"><b>${esc(x.title)}</b><span>${esc(x.description)}</span></button>`).join("");
   const tpl = Object.entries(S.templates || {}).map(([id, t]) =>
     `<button type="button" data-template="${esc(id)}"><b>${esc(t.title)}</b><span>${esc(t.description)}</span></button>`).join("");
   $("view").innerHTML = `<div class="page"><div class="page-inner">
@@ -680,9 +695,52 @@ async function showAgents(arg) {
       <div class="row"><label class="btn" for="agImport">${icon("plus")}Import an agent file</label><input type="file" id="agImport" accept=".json,application/json" hidden></div>
       <div class="msgline" id="agMsg"></div></div>
     <div class="card"><h2>New agent</h2><div class="templates">${tpl}</div></div>
+    <div class="card"><h2>Teams</h2>
+      <p class="muted small">A team is several agents working on one question: a <b>panel</b> (each answers, a lead combines), a <b>relay</b> (each takes the previous one's work a step further) or a <b>writer and reviewer</b> (draft, critique, revision). Choose a team in the menu at the top, like a model. Steps run one after another, so a team takes several times as long as one answer: on a laptop without a graphics card, plan on 10 to 20 minutes, or use an online model.</p>
+      ${S.teams.length ? `<ul class="list">${teamList}</ul>` : ""}
+      <h3 style="margin:6px 0 0;font-size:14px">Ready-made teams</h3>
+      <div class="row small"><label for="tmModel" class="muted">Agents it adds run on</label><select class="field" id="tmModel" style="max-width:260px">${(S.status?.chat_models || []).concat(S.status?.online?.models || []).map((m) => `<option value="${esc(m)}" ${m === (S.status?.recommended) ? "selected" : ""}>${esc(modelName(m))}</option>`).join("")}</select></div>
+      <div class="templates">${teamTpl}</div>
+      <h3 style="margin:10px 0 0;font-size:14px">Your own team</h3>
+      <form class="form-grid" id="tmForm" autocomplete="off">
+        <label for="tmName">Name</label><input class="field" id="tmName" maxlength="60" placeholder="Research Crew">
+        <label for="tmPattern">Works as</label><select class="field" id="tmPattern"><option value="panel">Panel: each answers, a lead combines</option><option value="relay">Relay: each takes the next step</option><option value="review">Writer and reviewer: draft, critique, revise</option></select>
+        <label>Agents, in order</label><div id="tmMembers" style="display:grid;gap:6px">${[0, 1, 2].map((k) => `<select class="field tm-member"><option value="">${k < 2 ? "Choose an agent" : "(optional) another agent"}</option>${S.agents.map((a) => `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join("")}</select>`).join("")}</div>
+        <label for="tmLead">Panel lead</label><select class="field" id="tmLead">${S.agents.map((a) => `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join("")}</select>
+        <label for="tmRounds">Review rounds</label><input class="field" id="tmRounds" type="number" min="1" max="3" value="1" style="max-width:90px">
+        <span class="btns"><button class="btn primary" type="submit">Make the team</button></span>
+      </form>
+      <div class="msgline" id="tmMsg"></div>
+    </div>
   </div></div>`;
+  const tmSay = (text, bad) => { $("tmMsg").className = "msgline" + (bad ? " bad" : ""); $("tmMsg").textContent = text; };
+  $("tmForm").onsubmit = async (e) => {
+    e.preventDefault();
+    const members = [...document.querySelectorAll(".tm-member")].map((s) => s.value).filter(Boolean);
+    try {
+      const team = await api("/api/teams", { name: $("tmName").value, pattern: $("tmPattern").value, members, lead: $("tmLead").value, rounds: +$("tmRounds").value });
+      await loadAgents(); S.model = "team:" + team.id; store.set("localrag.model", S.model); await refreshStatus(); showAgents();
+      toast(`<b>${esc(team.name)}</b> is ready and chosen. Ask it something in a new chat.`);
+    } catch (err) { tmSay(err.message, true); }
+  };
   const say = (text, bad) => { $("agMsg").className = "msgline" + (bad ? " bad" : ""); $("agMsg").textContent = text; };
   $("view").onclick = async (e) => {
+    const tt = e.target.closest("[data-team-template]"), ut = e.target.closest("[data-use-team]"), dt = e.target.closest("[data-del-team]");
+    if (tt) {
+      tt.disabled = true;
+      try {
+        const r = await api("/api/teams/template", { template: tt.dataset.teamTemplate, model: $("tmModel").value });
+        await loadAgents(); S.model = "team:" + r.team.id; store.set("localrag.model", S.model); await refreshStatus(); showAgents();
+        toast(`<b>${esc(r.team.name)}</b> is ready and chosen${r.made.length ? `; it added the agents ${esc(r.made.join(", "))}` : ""}.`, 6000);
+      } catch (err) { say(err.message, true); tt.disabled = false; }
+      return;
+    }
+    if (ut) { S.model = "team:" + ut.dataset.useTeam; store.set("localrag.model", S.model); await refreshStatus(); showAgents(); return; }
+    if (dt && confirm("Delete this team? Its agents stay.")) {
+      try { await api(`/api/teams/${enc(dt.dataset.delTeam)}/delete`, {}); if (S.model === "team:" + dt.dataset.delTeam) S.model = ""; await loadAgents(); await refreshStatus(); showAgents(); }
+      catch (err) { say(err.message, true); }
+      return;
+    }
     const t = e.target.closest("[data-template]"), use = e.target.closest("[data-use-agent]");
     const ex = e.target.closest("[data-export-agent]"), del = e.target.closest("[data-del-agent]");
     if (t) location.hash = `#/agents/new/${enc(t.dataset.template)}`;
@@ -1465,20 +1523,29 @@ function updateMessage(i) {
   el.outerHTML = renderMessage(S.chat.messages[i], i);
   if (stick) toBottom();
 }
+function renderTeamSteps(meta, live) {  // a team's finished steps, each one opened on a click; the answer follows
+  const t = meta.team, steps = meta.team_steps || [];
+  const done = steps.length, total = t.steps || done;
+  const item = (s, k) => `<details class="team-step"><summary><b>${esc(s.agent)}</b> · ${esc(s.role)}${s.figures?.r != null ? ` · r = ${(+s.figures.r).toFixed(2)}` : ""}</summary>`
+    + `<div class="md">${markdown(s.text || "")}</div>${s.sql ? `<pre class="team-sql">${esc(s.sql)}</pre>` : ""}`
+    + `${(s.sources || []).length ? `<div class="muted small">Sources: ${s.sources.map((x) => esc(x.file + (x.where ? " · " + x.where : ""))).join("; ")}</div>` : ""}</details>`;
+  return `<div class="team-box"><div class="team-title">${icon("agent")}<b>${esc(t.name)}</b><span class="muted small">${esc((t.members || []).join(", "))} · ${live && done < total ? `step ${Math.min(done + 1, total)} of ${total}` : `${done} steps`}</span></div>${steps.map(item).join("")}</div>`;
+}
 function renderMessage(m, i) {
   if (m.role === "user") return `<div class="msg-user" data-msg="${i}">${esc(m.content)}</div>`;
   const meta = m.meta || {}, ref = `m:${i}`;
-  const route = meta.route === "tables" ? '<span class="tag sql">SQL</span>' : meta.route === "documents" ? '<span class="tag">Documents</span>' : meta.route === "tool" ? '<span class="tag tool">Paper tool</span>' : meta.route === "connect" ? '<span class="tag connect">Connect</span>' : "";
+  const route = meta.team ? '<span class="tag connect">Team</span>' : meta.route === "tables" ? '<span class="tag sql">SQL</span>' : meta.route === "documents" ? '<span class="tag">Documents</span>' : meta.route === "tool" ? '<span class="tag tool">Paper tool</span>' : meta.route === "connect" ? '<span class="tag connect">Connect</span>' : "";
   const head = `<div class="msg-head"><b${meta.model ? ` title="Language model: ${esc(meta.model)}"` : ""}>${ASSISTANT}</b>${meta.model && !isAssistant(meta.model) ? `<span>${esc(modelName(meta.model))}</span>` : ""}${route}${meta.stopped ? '<span class="tag stopped">Stopped</span>' : ""}</div>`;
   const searched = meta.searched ? `<div class="searched">Searched for: “${esc(meta.searched)}”</div>` : "";
   const notes = (meta.notes || []).map((n) => `<div class="anote">${esc(n)}</div>`).join("");
   let body = "";
   if (m.content) body = `<div class="md">${markdown(m.content)}</div>`;
-  else if (m.live && !meta.error) body = `<div class="thinking"><span class="dots"><i></i><i></i><i></i></span><span>${esc(m.stage || "Searching your files")}… ${m.secs ? m.secs + " s" : ""}${m.secs > 8 ? (isOnline(meta.model || S.model) ? ` (waiting for ${esc(S.status?.online?.host || "the online service")})` : " (a minute or two on a computer without a GPU)") : ""}</span></div>`;
+  else if (m.live && !meta.error) body = `<div class="thinking"><span class="dots"><i></i><i></i><i></i></span><span>${esc(m.stage || "Searching your files")}… ${m.secs ? m.secs + " s" : ""}${m.secs > 8 ? (isOnline(meta.model || S.model) ? ` (waiting for ${esc(S.status?.online?.host || "the online service")})` : meta.team ? " (each step is a full answer: several minutes per step on a computer without a GPU)" : " (a minute or two on a computer without a GPU)") : ""}</span></div>`;
   else if (meta.stopped) body = `<div class="muted small">Stopped before any answer.</div>`;
   const err = meta.error ? `<div class="err">${esc(meta.error)}</div>` : "";
+  const team = meta.team ? renderTeamSteps(meta, m.live) : "";
   const acts = m.live ? "" : `<div class="msg-acts">${m.content ? `<button class="icon-btn" data-copy title="Copy answer" aria-label="Copy answer">${icon("copy")}</button>` : ""}${m.id && (m.content || meta.sql) ? `<button class="icon-btn" data-save title="Save to a notebook" aria-label="Save to a notebook">${icon("bookmark")}</button>` : ""}<button class="icon-btn" data-again title="Ask again" aria-label="Ask again">${icon("again")}</button></div>`;
-  return `<div class="msg-ai" data-msg="${i}" data-ref="${ref}"><span class="logo">${logo()}</span><div style="min-width:0">${head}${searched}${notes}${body}${err}${meta.sql ? renderResult(m, ref) : ""}${meta.connect ? renderConnect(m, ref) : ""}${renderSources(m)}${acts}</div></div>`;
+  return `<div class="msg-ai" data-msg="${i}" data-ref="${ref}"><span class="logo">${logo()}</span><div style="min-width:0">${head}${searched}${notes}${team}${body}${err}${meta.sql ? renderResult(m, ref) : ""}${meta.connect ? renderConnect(m, ref) : ""}${renderSources(m)}${acts}</div></div>`;
 }
 
 function renderComposer() {
@@ -1636,7 +1703,8 @@ async function converse(userText, userMeta, action, payload) {
         if (ev.note) (live.meta.notes ||= []).push(ev.note);
         if (ev.error) live.meta.error = ev.error;
         if (ev.done) live.id = ev.message_id;
-        for (const k of ["route", "sources", "tables", "searched", "connect"]) if (ev[k]) live.meta[k] = ev[k];
+        for (const k of ["route", "sources", "tables", "searched", "connect", "team"]) if (ev[k]) live.meta[k] = ev[k];
+        if (ev.team_step) (live.meta.team_steps ||= []).push(ev.team_step);
         if (S.chat === chat) updateMessage(i);
       }
     }

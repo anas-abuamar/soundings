@@ -730,6 +730,17 @@ class Workspace:
         question, which is announced as {"searched": ...} and used for search, SQL and the answer."""
         if mode not in ("auto", "documents", "tables", "connect"):
             raise CollectionError("mode must be auto, documents, tables or connect.")
+        from . import teams  # a team of agents is chosen like a model: "team:<id>" (teams.py)
+        try:
+            team = teams.resolve(model)
+        except teams.TeamError as e:
+            raise CollectionError(str(e)) from None
+        if team:
+            try:
+                yield from teams.run(self, question, team, history)
+            except teams.TeamError as e:
+                raise CollectionError(str(e)) from None
+            return
         from . import agents  # a named agent is chosen like a model: "agent:<id>" (agents.py)
         try:
             agent = agents.resolve(model)
