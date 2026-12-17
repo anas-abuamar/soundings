@@ -20,7 +20,16 @@ api() { curl -s -m 30 "$@"; }
 
 echo "Remove Soundings from this computer"
 echo "==================================="
-if pgrep -f "$HERE/.venv/bin/python" >/dev/null 2>&1; then  # this copy of Soundings is running
+running_here() {  # is the Soundings of this folder running? (its process works in this folder)
+  local pid cwd real
+  real="$(pwd -P)"
+  for pid in $(pgrep -f "localrag serve" 2>/dev/null); do
+    cwd="$(readlink "/proc/$pid/cwd" 2>/dev/null || lsof -a -p "$pid" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p')"
+    [ "$cwd" = "$real" ] && return 0
+  done
+  return 1
+}
+if running_here; then
   echo "Soundings seems to be running. Close its window (or press Ctrl+C in it) first, then run this again."
   exit 1
 fi
