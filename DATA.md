@@ -34,7 +34,6 @@ the sources named in the library catalog (`library/catalog.csv` in the data down
 
 ## Left out
 
-- **PSP shellfish toxicity** (X03) and the HAB index built from it (T05): internal monitoring data, never published.
 - **Personal or confidential data**: none. Harvester-level landings, trawl tow records and leaseholder names were
   never loaded; waitlists and permit files were reduced to counts.
 - **Coming later**: the Continuous Plankton Recorder series (V10) and the Gulf of Maine papers of the literature
