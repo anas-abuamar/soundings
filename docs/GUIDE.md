@@ -2,6 +2,21 @@
 
 The [README](../README.md) gets you started. This guide covers everything else: setting up in detail, asking across collections, adding your own files, SQL answers, models and online services, privacy, the command line and Python, how it works, and troubleshooting.
 
+## One command instead (Mac and Linux)
+
+`curl -fsSL https://raw.githubusercontent.com/anas-abuamar/soundings/main/install.sh | bash` downloads the newest
+Blue Economy edition into `~/Soundings/local-rag` and starts it. A download made in Terminal is not marked as coming
+from the internet, so macOS shows no security warning. Run it again to start Soundings later (it does not download
+again), or pass a folder: `curl -fsSL ... | SOUNDINGS_DIR=~/Documents/Soundings bash`.
+
+## Removing Soundings
+
+Close the app, then double-click `uninstall.command` (Mac) or `uninstall.bat` (Windows), or run `bash uninstall.sh`
+(Linux), in the `local-rag` folder. It asks before each step: first the models Soundings downloads (`embeddinggemma`
+and the `gemma4` sizes; Ollama keeps them in `~/.ollama/models`, shared with any other Ollama app, so answer no if
+you used them before), listing any other models, which it leaves alone; then the `local-rag` folder itself, with
+Python, Soundings' own Ollama, and your collections, chats and notebooks. Soundings writes nowhere else.
+
 ## Setting up, step by step
 
 **Get it.** Download the newest `soundings-<version>-blue-economy.zip` (or `soundings-<version>.zip`, the program

@@ -32,6 +32,9 @@
   .btn.primary { background: #183C68; border-color: #183C68; color: #fff; }
   .btn small { display: block; font-weight: 400; opacity: .85; font-size: .8rem; }
   .note { color: var(--muted); font-size: .95rem; }
+  pre.cmd { background: #0f1720; color: #e8edf2; border-radius: 8px; padding: 14px 16px; overflow-x: auto;
+            font-size: .95rem; margin: 8px 0 10px; }
+  pre.cmd code { background: none; border: 0; padding: 0; color: inherit; font-size: inherit; }
   section { padding: 48px 0; border-bottom: 1px solid var(--line); }
   .shot { width: 100%; border: 1px solid var(--line); border-radius: 10px; display: block; margin: 12px 0 0; }
   ol.steps { list-style: none; counter-reset: s; padding: 0; margin: 0; display: grid; gap: 18px; }
@@ -59,17 +62,25 @@
     <p class="lede">Ask Maine's blue economy data, and your own files, in plain language, on your own computer.
       Answers come with charts and sources. A free app from Bigelow Laboratory for Ocean Sciences.</p>
     <div class="buttons">
-      <a class="btn primary" href="https://github.com/anas-abuamar/soundings/releases/download/v0.6.0/soundings-0.6.0-blue-economy.zip">Download Soundings, Blue Economy edition<small>the app and the Maine data, ready to ask · Mac, Windows, Linux</small></a>
-      <a class="btn" href="https://github.com/anas-abuamar/soundings/releases/download/v0.6.0/maine-blue-economy-data-2026-12-16.zip">The data alone<small>DuckDB, CSV, Parquet, a browse page</small></a>
+      <a class="btn primary" href="https://github.com/anas-abuamar/soundings/releases/latest/download/soundings-blue-economy.zip">Download Soundings, Blue Economy edition<small>the app and the Maine data, ready to ask · Mac, Windows, Linux</small></a>
+      <a class="btn" href="https://github.com/anas-abuamar/soundings/releases/latest/download/maine-blue-economy-data.zip">The data alone<small>DuckDB, CSV, Parquet, a browse page</small></a>
     </div>
-    <p class="note">Version 0.6.0, December 2026 · <a href="https://github.com/anas-abuamar/soundings">Source code and all releases on GitHub</a></p>
+    <p class="note">Version 0.6.1, December 2026 · <a href="https://github.com/anas-abuamar/soundings">Source code and all releases on GitHub</a></p>
     <img class="shot" src="screenshots/start.png" alt="Soundings in a browser: starter questions about the Maine data, and the answer modes above the message box">
   </div>
 </header>
 
 <section id="start">
   <div class="wrap">
-    <h2>Set it up in three steps</h2>
+    <h2>Easiest on a Mac: one command</h2>
+    <p>Open <b>Terminal</b> (Applications → Utilities → Terminal), paste this line and press Return. It downloads
+      Soundings into a <code>Soundings</code> folder in your home folder and starts it, with no security warnings.
+      Then wait for the one-time setup (step 3 below). It works the same on Linux, once
+      <a href="https://ollama.com/download">Ollama</a> is installed.</p>
+    <pre class="cmd"><code>curl -fsSL https://raw.githubusercontent.com/anas-abuamar/soundings/main/install.sh | bash</code></pre>
+    <p class="note">Next time, run the same line again, or double-click <code>start.command</code> in
+      <code>Soundings/local-rag</code>.</p>
+    <h2 style="margin-top:36px">Or set it up in three steps</h2>
     <ol class="steps">
       <li><div><h3>Unzip the download</h3>
         Put it anywhere you keep documents, but not in a cloud-synced folder such as iCloud Drive, OneDrive or
@@ -91,6 +102,22 @@
     </ol>
     <p>That's it. Click a starter question, or type your own. Next time, just double-click <code>start.command</code>
       (or <code>start.bat</code>). Close its window to stop the app.</p>
+  </div>
+</section>
+
+<section id="remove">
+  <div class="wrap">
+    <h2>Remove it</h2>
+    <p>Close Soundings, then double-click <code>uninstall.command</code> (Mac) or <code>uninstall.bat</code> (Windows)
+      in the <code>local-rag</code> folder; on Linux run <code>bash uninstall.sh</code> there. It asks before each step:</p>
+    <ol>
+      <li><b>The AI models Soundings downloads</b> (about 5 GB, which Ollama keeps in <code>.ollama</code> in your home
+        folder). Models you added yourself are kept. If you used these same models before Soundings, answer no.</li>
+      <li><b>The <code>local-rag</code> folder</b>: the app, its Python, its own copy of Ollama, and your chats,
+        notebooks and collections.</li>
+    </ol>
+    <p>Soundings changes nothing else on your computer: no system folders, nothing that starts by itself, no
+      administrator password.</p>
   </div>
 </section>
 
@@ -161,7 +188,7 @@
   <div class="wrap">
     <h2>Use the data without the app</h2>
     <div class="grid">
-      <div class="card"><h3>Browse it</h3><p>Unzip <a href="https://github.com/anas-abuamar/soundings/releases/download/v0.6.0/maine-blue-economy-data-2026-12-16.zip">the data download</a>
+      <div class="card"><h3>Browse it</h3><p>Unzip <a href="https://github.com/anas-abuamar/soundings/releases/latest/download/maine-blue-economy-data.zip">the data download</a>
         and open <code>browse/index.html</code> in any browser: every dataset's card, series, values and flags,
         with nothing to install.</p></div>
       <div class="card"><h3>Excel, R or Python</h3><p>CSV files in <code>export/csv/</code> (split so each opens in
@@ -181,6 +208,12 @@
       <p>No. Soundings uses the Ollama you already have, or downloads the official build into its own folder and
         checks it. It also sets up its own Python. On Linux, install Ollama first:
         <code>curl -fsSL https://ollama.com/install.sh | sh</code>.</p></details>
+    <details><summary>Why does my Mac warn me about <code>start.command</code>?</summary>
+      <p>macOS checks every program downloaded through a web browser, and Soundings is not yet signed with an Apple
+        developer certificate. Two ways around it: use the one-command install above (a download made in Terminal is
+        not checked), or, once, open <b>System Settings → Privacy &amp; Security</b> and click <b>Open Anyway</b>.
+        You can also clear the check for the whole folder in Terminal:
+        <code>xattr -dr com.apple.quarantine ~/Documents/local-rag</code> (use the folder's real place).</p></details>
     <details><summary>Does my data leave my computer?</summary>
       <p>No. The AI models run on your computer, and after the first setup Soundings works without internet. If you
         choose an online service (below), each question and the passages found for it go to that service.</p></details>

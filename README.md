@@ -15,13 +15,25 @@ basins. Made at [Bigelow Laboratory for Ocean Sciences](https://www.bigelow.org)
 
 | | what you get | size |
 |---|---|---|
-| **[Soundings, Blue Economy edition](https://github.com/anas-abuamar/soundings/releases/download/v0.6.0/soundings-0.6.0-blue-economy.zip)** | the app and the Maine Blue Economy data, ready to ask | 17 MB |
-| [The data alone](https://github.com/anas-abuamar/soundings/releases/download/v0.6.0/maine-blue-economy-data-2026-12-16.zip) | the database (DuckDB), CSV and Parquet files, a page to browse it with nothing installed | 41 MB |
-| [Soundings alone](https://github.com/anas-abuamar/soundings/releases/download/v0.6.0/soundings-0.6.0.zip) | the app, for your own files | 0.2 MB |
+| **[Soundings, Blue Economy edition](https://github.com/anas-abuamar/soundings/releases/latest/download/soundings-blue-economy.zip)** | the app and the Maine Blue Economy data, ready to ask | 17 MB |
+| [The data alone](https://github.com/anas-abuamar/soundings/releases/latest/download/maine-blue-economy-data.zip) | the database (DuckDB), CSV and Parquet files, a page to browse it with nothing installed | 41 MB |
+| [Soundings alone](https://github.com/anas-abuamar/soundings/releases/latest/download/soundings.zip) | the app, for your own files | 0.2 MB |
 
 All releases: [Releases page](https://github.com/anas-abuamar/soundings/releases). Mac, Windows and Linux.
 
-## Start in three steps
+## Start with one command (Mac and Linux)
+
+Open **Terminal** (on a Mac: Applications → Utilities → Terminal), paste this line and press Return:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/anas-abuamar/soundings/main/install.sh | bash
+```
+
+It downloads the Blue Economy edition into a `Soundings` folder in your home folder and starts it, with no macOS
+security warnings. Then wait for the one-time setup (step 3 below). Next time, run the same line again, or
+double-click `start.command` in `Soundings/local-rag`. On Linux, install [Ollama](https://ollama.com/download) first.
+
+## Or start in three steps, by hand
 
 1. **Unzip** the download anywhere you keep documents (not in a cloud-synced folder). You get a folder called
    `local-rag`.
@@ -36,6 +48,16 @@ All releases: [Releases page](https://github.com/anas-abuamar/soundings/releases
 
 Then click a starter question, or ask your own. Next time, just double-click `start.command` (or `start.bat`).
 Close its window to stop the app.
+
+## Remove it
+
+Close Soundings, then double-click **`uninstall.command`** (Mac) or **`uninstall.bat`** (Windows) in the `local-rag`
+folder, or run `bash uninstall.sh` there (Linux). It asks before each step:
+1. the AI models Soundings downloads (about 5 GB, kept by Ollama in `.ollama` in your home folder). Models you added
+   yourself are kept. If you used these same models before Soundings, answer no;
+2. the `local-rag` folder: the app, its Python, its own Ollama, and your chats, notebooks and collections.
+
+Nothing else on the computer is changed by Soundings, so that is everything.
 
 ## What you can ask
 
