@@ -7,6 +7,7 @@ To support a new file type, write a reader and add it to READERS.
 import csv
 import datetime as dt
 import html.parser
+import json
 import re
 import sqlite3
 import zipfile
@@ -23,6 +24,7 @@ class Piece:
     where: str
     text: str
     ready: bool = False  # True: already a chunk, do not split
+    raw: bool = False    # True: code, kept exactly as written (indentation matters), not cleaned or split
 
 
 class Notes(list):
@@ -111,6 +113,105 @@ def read_html(path, notes, **_):
 
 def read_text(path, notes, **_):
     yield Piece("", Path(path).read_text(errors="replace"))
+
+
+# -- source code ----------------------------------------------------------------------------------------------
+CODE_CHARS = 2400   # a code passage: one function or class, or about 60 lines; longer ones are cut into windows
+CODE_WINDOW = 60    # lines per window when a file or a definition is too long for one passage
+CODE_EXTENSIONS = (".py", ".r", ".jl", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".java", ".kt", ".scala", ".c",
+                   ".h", ".cpp", ".cc", ".hpp", ".cs", ".go", ".rs", ".rb", ".php", ".swift", ".m", ".sh", ".bash",
+                   ".zsh", ".ps1", ".sql", ".lua", ".pl", ".yaml", ".yml", ".toml", ".ini", ".cfg", ".rmd", ".qmd",
+                   ".css", ".scss", ".vue", ".svelte", ".dart", ".f90", ".mat")
+# A line that starts a top-level definition in the common languages (Python is read with its own parser).
+_DEF = re.compile(r"^(?:export\s+(?:default\s+)?)?(?:async\s+)?(?:function\b|class\b|interface\b|type\s+\w+\s*=|enum\b|"
+                  r"def\b|fn\b|pub\s+(?:fn|struct|enum|trait)\b|func\b|impl\b|struct\b|module\b|"
+                  r"(?:public|private|protected|static|internal)\b|CREATE\b|[A-Za-z_.][\w.]*\s*(?:<-|=)\s*function\b|"
+                  r"(?:const|let|var)\s+\w+\s*=\s*(?:async\s*)?(?:function|\([^)]*\)\s*=>))", re.I)
+
+
+def _windows(lines, first, label):
+    """Pieces of at most CODE_WINDOW lines (CODE_CHARS characters), each labelled with its line numbers."""
+    out, i = [], 0
+    while i < len(lines):
+        j, size = i, 0
+        while j < len(lines) and j - i < CODE_WINDOW and (size + len(lines[j]) < CODE_CHARS or j == i):
+            size += len(lines[j]) + 1
+            j += 1
+        text = "\n".join(lines[i:j]).strip("\n")
+        if text.strip():
+            here = label if not out else f"{label} (continued)" if label and label != "top of the file" else ""
+            out.append(Piece(f"lines {first + i}-{first + j - 1}{': ' + here if here else ''}", text, raw=True))
+        i = j
+    return out
+
+
+def _blocks(lines, starts):
+    """Split lines into blocks at the given 0-based start lines; the lines before the first start are a block too."""
+    edges = sorted(set([0] + [s for s in starts if 0 < s < len(lines)])) + [len(lines)]
+    return [(a, b) for a, b in zip(edges, edges[1:]) if "".join(lines[a:b]).strip()]
+
+
+def _python_starts(text):
+    import ast
+    try:
+        tree = ast.parse(text)
+    except (SyntaxError, ValueError):
+        return None
+    starts = []
+    for node in tree.body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            line = min([node.lineno] + [d.lineno for d in node.decorator_list]) - 1
+            starts.append(line)
+    return starts
+
+
+def _label(first_line):
+    s = first_line.strip()
+    return s[:70] + ("..." if len(s) > 70 else "")
+
+
+def read_code(path, notes, **_):
+    """A source file as passages that keep its indentation: one per top-level function or class (with the comments
+    just above it), the lines before the first one (imports, settings) as another, and long stretches cut into
+    windows of about 60 lines. Each passage is labelled with its line numbers and the line that starts it."""
+    text = Path(path).read_text(errors="replace").replace("\r\n", "\n").replace("\x00", "")
+    lines = text.split("\n")
+    if Path(path).suffix.lower() == ".py":
+        starts = _python_starts(text)
+        if starts is None:
+            notes.append("it has a Python syntax error, so it was indexed in plain windows of lines")
+            starts = []
+    else:
+        starts = [i for i, l in enumerate(lines) if _DEF.match(l)]
+    # Comments right above a definition belong to it.
+    starts = [next((k for k in range(s, -1, -1) if k == 0 or not re.match(r"\s*(#|//|--|/\*|\*|@)", lines[k - 1])), s)
+              for s in starts]
+    pieces = []
+    for a, b in _blocks(lines, starts):
+        block = lines[a:b]
+        head = next((l for l in block if l.strip() and not re.match(r"\s*(#|//|--|/\*|\*|@)", l)), block[0])
+        label = _label(head) if a in starts else ("top of the file" if a == 0 else "")
+        if len("\n".join(block)) <= CODE_CHARS * 1.5 and len(block) <= CODE_WINDOW * 1.5:
+            body = "\n".join(block).strip("\n")
+            pieces.append(Piece(f"lines {a + 1}-{b}: {label}" if label else f"lines {a + 1}-{b}", body, raw=True))
+        else:
+            pieces.extend(_windows(block, a + 1, label))
+    return pieces
+
+
+def read_notebook(path, notes, **_):
+    """A Jupyter notebook: each code cell, and each text cell, as a passage, kept as written."""
+    nb = json.loads(Path(path).read_text(errors="replace"))
+    for i, cell in enumerate(nb.get("cells", []), 1):
+        src = cell.get("source", "")
+        src = "".join(src) if isinstance(src, list) else str(src)
+        if not src.strip():
+            continue
+        kind = "code" if cell.get("cell_type") == "code" else "text"
+        if kind == "code" and len(src) > CODE_CHARS * 1.5:
+            yield from _windows(src.split("\n"), 1, f"cell {i}")
+        else:
+            yield Piece(f"cell {i} ({kind})", src.strip("\n"), raw=kind == "code")
 
 
 # -- tables ---------------------------------------------------------------------------------------------------
@@ -278,10 +379,12 @@ READERS = {
     ".txt": read_text, ".md": read_text, ".markdown": read_text, ".rst": read_text, ".tex": read_text,
     ".csv": read_csv, ".tsv": read_csv, ".parquet": read_parquet, ".xlsx": read_xlsx, ".xlsm": read_xlsx,
     ".duckdb": read_duckdb, ".sqlite": read_sqlite, ".sqlite3": read_sqlite, ".db": read_sqlite,
+    ".ipynb": read_notebook, **{ext: read_code for ext in CODE_EXTENSIONS},
 }
 KINDS = {".pdf": "PDF", ".docx": "Word", ".pptx": "PowerPoint", ".html": "web page", ".htm": "web page",
          ".csv": "table", ".tsv": "table", ".parquet": "table", ".xlsx": "Excel", ".xlsm": "Excel",
-         ".duckdb": "database", ".sqlite": "database", ".sqlite3": "database", ".db": "database"}
+         ".duckdb": "database", ".sqlite": "database", ".sqlite3": "database", ".db": "database",
+         ".ipynb": "notebook", **{ext: "code" for ext in CODE_EXTENSIONS}}
 
 
 def supported(path):

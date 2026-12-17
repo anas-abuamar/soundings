@@ -77,8 +77,16 @@ each?" Each statement cites the passage it comes from.
 
 ![A documents answer with numbered citations](docs/screenshots/documents.png)
 
-**Your own files.** Make a collection in **Knowledge**, drop in PDFs, Word and Excel files, CSVs or databases, and
-ask about them too, alone or together with the Maine data. Save answers to a notebook and export it to Word.
+**Your own files.** Make a collection in **Knowledge**, drop in PDFs, Word and Excel files, CSVs, databases or a
+project's source code, and ask about them too, alone or together with the Maine data. Save answers to a notebook and
+export it to Word.
+
+**Your own named agents.** On the **Agents** page, set up an assistant for a job and give it a name: the model it
+runs on, its instructions, the collections it knows, and whether it answers only from them or may also use what the
+model knows. Start from a template (**Readable code writer**, **Maine data analyst**, **Paper reviewer**) or from
+scratch, then choose it in the menu at the top like a model. Export an agent to a small file to share it; a colleague
+imports it. The readable code writer follows your own project's code (link the folder in Knowledge) and writes plain,
+commented code that people can review and change; give it a bigger model than the default for good code.
 
 ## What is in the Maine Blue Economy database
 

@@ -1059,3 +1059,142 @@ def test_setup_skips_the_language_model_when_an_online_service_answers(home, ser
     assert app.SETUP["state"] == "done" and pulled == ["embeddinggemma"]  # only the small search model
     status = app.status()
     assert status["online"]["models"] == ["online:good"] and "sk-test" not in json.dumps(status)
+
+
+# -- code collections and named agents (0.7.0) ------------------------------------------------------------------
+PY_SOURCE = '''"""A small module."""
+import math
+
+RATE = 0.2
+
+
+# Area of a circle, used by the report.
+@staticmethod
+def area(r):
+    if r < 0:
+        raise ValueError("negative radius")
+    return math.pi * r * r
+
+
+class Boat:
+    def __init__(self, traps):
+        self.traps = traps
+
+    def haul(self):
+        return self.traps * RATE
+'''
+
+
+def test_code_reader_keeps_definitions_and_indentation(tmp_path):
+    f = tmp_path / "boats.py"
+    f.write_text(PY_SOURCE)
+    pieces, notes = readers.read(f, 1000)
+    assert [p.where.split(": ", 1)[-1] for p in pieces] == ["top of the file", "def area(r):", "class Boat:"]
+    assert all(p.raw for p in pieces) and not notes
+    assert pieces[1].text.startswith("# Area of a circle")  # the comment above a definition stays with it
+    assert "\n        raise ValueError" in pieces[1].text      # indentation is kept
+    assert pieces[2].where.startswith("lines 15-")
+
+
+def test_code_reader_other_languages_and_notebooks(tmp_path):
+    js = tmp_path / "app.js"
+    js.write_text("const a = 1;\n\nfunction one() {\n  return 1;\n}\n\nexport async function two() {\n  return 2;\n}\n")
+    labels = [p.where for p in readers.read(js, 1000)[0]]
+    assert len(labels) == 3 and labels[1].endswith("function one() {") and "two()" in labels[2]
+    r = tmp_path / "fit.R"
+    r.write_text("library(stats)\n\nfit_model <- function(d) {\n  lm(y ~ x, d)\n}\n")
+    assert [p.where.split(": ", 1)[-1] for p in readers.read(r, 1000)[0]] == ["top of the file", "fit_model <- function(d) {"]
+    nb = tmp_path / "look.ipynb"
+    nb.write_text(json.dumps({"cells": [{"cell_type": "markdown", "source": ["# Landings"]},
+                                        {"cell_type": "code", "source": ["for y in years:\n", "    print(y)"]}]}))
+    cells = readers.read(nb, 1000)[0]
+    assert [c.where for c in cells] == ["cell 1 (text)", "cell 2 (code)"] and "\n    print(y)" in cells[1].text
+    big = tmp_path / "long.sh"
+    big.write_text("\n".join(f"echo line {i}" for i in range(200)))
+    windows = readers.read(big, 1000)[0]
+    assert len(windows) >= 3 and windows[0].where.startswith("lines 1-")
+
+
+def test_code_collection_is_indexed_as_written(home, tmp_path):
+    src = tmp_path / "proj"
+    src.mkdir()
+    (src / "boats.py").write_text(PY_SOURCE)
+    c = Collection.create("My code")
+    c.link(src)
+    c.update()
+    hits = c.search("haul traps rate")
+    assert hits[0]["where"].endswith("class Boat:")
+    assert "\n    def haul(self):\n        return" in hits[0]["text"]
+
+
+def test_agents_are_saved_checked_exported_and_imported(home):
+    from localrag import agents
+    a = agents.save({"name": "Tidy  Coder", "model": "gemma4:e2b", "instructions": "Write readable code.",
+                     "grounding": "guided", "mode": "documents", "collections": ["My code"], "top_k": 99})
+    assert (a["id"], a["name"], a["top_k"]) == ("tidy-coder", "Tidy Coder", 20)
+    with pytest.raises(agents.AgentError, match="already exists"):
+        agents.save({"name": "tidy coder", "model": "gemma4:e2b", "instructions": "x"})
+    with pytest.raises(agents.AgentError, match="instructions"):
+        agents.save({"name": "Empty", "model": "gemma4:e2b", "instructions": " "})
+    with pytest.raises(agents.AgentError, match="model"):
+        agents.save({"name": "Loop", "model": "agent:tidy-coder", "instructions": "x"})
+    renamed = agents.save({**a, "name": "Neat Coder"})
+    assert renamed["id"] == "tidy-coder" and len(agents.load()) == 1  # renaming keeps the id
+    exported = agents.export("tidy-coder")
+    assert exported["format"] == agents.FORMAT and "id" not in exported["agent"]
+    copy = agents.import_(exported)
+    assert copy["name"] == "Neat Coder (2)" and copy["id"] == "neat-coder-2"
+    with pytest.raises(agents.AgentError):
+        agents.import_({"agent": {}})
+    agents.delete("tidy-coder")
+    assert [x["id"] for x in agents.load()] == ["neat-coder-2"]
+    with pytest.raises(agents.AgentError, match="no agent"):
+        agents.resolve("agent:tidy-coder")
+    assert agents.resolve("gemma4:e2b") is None
+
+
+def test_an_agent_answers_with_its_model_instructions_and_the_chat(home, tmp_path, monkeypatch):
+    from localrag import agents
+    from localrag.collection import Workspace
+    src = tmp_path / "proj"
+    src.mkdir()
+    (src / "boats.py").write_text(PY_SOURCE)
+    c = Collection.create("My code")
+    c.link(src)
+    c.update()
+    monkeypatch.setattr(Models, "installed", lambda self: ["embeddinggemma:latest", "gemma4:e2b", "qwen2.5-coder:7b"])
+    seen = {}
+
+    def chat(self, model, messages, **kw):
+        seen.update(model=model, messages=messages)
+        return iter(["```python\ndef haul(self):\n    return self.traps * RATE\n```"])
+
+    monkeypatch.setattr(Models, "chat", chat)
+    agent = agents.save({"name": "Tidy Coder", "model": "qwen2.5-coder:7b", "instructions": agents.READABLE_CODE,
+                         "grounding": "guided", "mode": "documents", "collections": ["My code"], "top_k": 3})
+    ws = Workspace.open(["My code"])
+    events = list(ws.ask("Add a docstring to haul", "agent:" + agent["id"], history=[("What does haul do?", "It ...")]))
+    assert next(e["agent"] for e in events if "agent" in e)["name"] == "Tidy Coder"
+    assert seen["model"] == "qwen2.5-coder:7b"
+    system = seen["messages"][0]["content"]
+    assert system.startswith("You are Tidy Coder") and "people can read" in system and "your own knowledge" in system
+    assert [m["role"] for m in seen["messages"]] == ["system", "user", "assistant", "user"]
+    assert "class Boat:" in seen["messages"][-1]["content"]  # its collection's code is in the sources
+    # a strict agent keeps Soundings' rules: only the sources
+    strict = agents.save({"name": "Reviewer", "model": "gemma4:e2b", "instructions": "Review.", "grounding": "strict"})
+    list(Workspace.open(["My code"]).ask("What is RATE?", "agent:" + strict["id"]))
+    assert "Never guess" in seen["messages"][0]["content"] and seen["model"] == "gemma4:e2b"
+
+
+def test_saving_an_agent_can_make_an_ollama_model(home, monkeypatch):
+    from localrag import agents, app
+    made = []
+    monkeypatch.setattr(Models, "derive", lambda self, name, base, system: made.append((name, base, system)))
+    a = app.save_agent({"name": "Tidy Coder", "model": "gemma4:e2b", "instructions": "Readable code.",
+                        "make_ollama": True})
+    assert made == [("tidy-coder", "gemma4:e2b", "You are Tidy Coder.\n\nReadable code.")]
+    assert agents.get("tidy-coder")["ollama_model"] == "tidy-coder"
+    deleted = []
+    monkeypatch.setattr(Models, "delete", lambda self, m: deleted.append(m))
+    app.delete_agent(a["id"])
+    assert deleted == ["tidy-coder"] and agents.load() == []

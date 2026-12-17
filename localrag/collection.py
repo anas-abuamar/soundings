@@ -424,7 +424,8 @@ class Collection:
                 try:
                     pieces, notes = readers.read(p, s["max_rows"])
                     chunks = [(pc.where, t) for pc in pieces
-                              for t in ([readers.clean(pc.text)] if pc.ready else readers.split(pc.text)) if t.strip()]
+                              for t in ([pc.text] if pc.raw else [readers.clean(pc.text)] if pc.ready
+                                        else readers.split(pc.text)) if t.strip()]
                     vecs = []
                     for b in range(0, len(chunks), EMBED_BATCH):
                         if stop():
@@ -729,6 +730,16 @@ class Workspace:
         question, which is announced as {"searched": ...} and used for search, SQL and the answer."""
         if mode not in ("auto", "documents", "tables", "connect"):
             raise CollectionError("mode must be auto, documents, tables or connect.")
+        from . import agents  # a named agent is chosen like a model: "agent:<id>" (agents.py)
+        try:
+            agent = agents.resolve(model)
+        except agents.AgentError as e:
+            raise CollectionError(str(e)) from None
+        if agent:
+            yield {"agent": {"id": agent["id"], "name": agent["name"], "model": agent["model"]}}
+            model, k = agent["model"], k or agent["top_k"]
+            if mode == "auto":
+                mode = agent["mode"]
         chat = self.chat_model(model)
         tables = self.tables()
         if mode == "tables" and not tables:
@@ -763,9 +774,9 @@ class Workspace:
                 yield {"text": f"I could not answer this from the tables: {why}."}
                 return
             yield {"note": f"The tables did not answer this ({why}), so this answer comes from the passages."}
-        yield from self._ask_documents(question, chat, hits)
+        yield from self._ask_documents(question, chat, hits, agent, history)
 
-    def _ask_documents(self, question, chat, hits):
+    def _ask_documents(self, question, chat, hits, agent=None, history=None):
         if not hits:
             raise CollectionError("Nothing is indexed here yet. Add files to the collection and update its index first.")
         yield {"route": "documents"}
@@ -773,8 +784,14 @@ class Workspace:
         yield {"stage": f"Reading {len(hits)} passages"}
         sources = "\n\n".join(f"[{h['n']}] {h['file']}{', ' + h['where'] if h['where'] else ''}\n{h['text']}"
                                for h in hits)
-        messages = [{"role": "system", "content": SYSTEM_PROMPT},
-                    {"role": "user", "content": f"Sources:\n\n{sources}\n\nQuestion: {question}"}]
+        if agent:  # its own instructions, and the last turns of the chat (to say "now make it shorter")
+            from . import agents
+            messages = [{"role": "system", "content": agents.system_prompt(agent)}]
+            for q, a in (history or [])[-3:]:
+                messages += [{"role": "user", "content": q}, {"role": "assistant", "content": a[:3000]}]
+        else:
+            messages = [{"role": "system", "content": SYSTEM_PROMPT}]
+        messages.append({"role": "user", "content": f"Sources:\n\n{sources}\n\nQuestion: {question}"})
         for piece in self.models().chat(chat, messages):
             yield {"text": piece}
 

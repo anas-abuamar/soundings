@@ -17,6 +17,30 @@ and the `gemma4` sizes; Ollama keeps them in `~/.ollama/models`, shared with any
 you used them before), listing any other models, which it leaves alone; then the `local-rag` folder itself, with
 Python, Soundings' own Ollama, and your collections, chats and notebooks. Soundings writes nowhere else.
 
+## Named agents
+
+An agent is an assistant you set up for a job and give a name (Agents in the sidebar):
+- **Model**: any model in the menu, a model you added yourself (a fine-tuned GGUF), or an online one.
+- **Instructions**: what it does and how it answers. The templates are a starting point you can edit.
+- **Answers**: *only from its collections, with citations* (like Soundings itself: for data and papers), or *its
+  collections first, plus what the model knows* (for writing code or text, which is never only copying passages).
+- **Answer mode**, **the collections it knows** and **passages per answer**.
+- **Also make an Ollama model**: an Ollama model under the agent's name, built from its model with the instructions
+  inside (no new download), for `ollama run tidy-coder` outside Soundings. It does not search your collections there.
+
+Choose the agent in the menu at the top like a model: it also picks its collections and answer mode. SQL and Connect
+answers keep their own rules; the documents answer follows the agent's instructions, and a "collections first"
+agent also sees the last three turns of the chat, so "now make it shorter" works. Agents are kept in
+`collections/agents.json`. **Export** writes one agent to a file (`<name>.soundings-agent.json`) with its model's
+name, not the model; **Import an agent file** adds it, and says if its model still has to be downloaded.
+
+**Code as knowledge.** Collections read source code (`.py`, `.R`, `.jl`, `.js`, `.ts`, `.java`, `.c`, `.cpp`,
+`.go`, `.rs`, `.sql`, `.sh`, `.yaml`, `.toml`, `.Rmd`, `.qmd` and more) and Jupyter notebooks. A file becomes one
+passage per top-level function or class (with the comments just above it), plus the lines before the first one;
+long stretches are cut into windows of about 60 lines. Passages keep their indentation and are labelled with their
+line numbers. Link a project folder (hidden folders, `node_modules`, `__pycache__` and virtual environments are
+skipped) and **Update index** after changes.
+
 ## Setting up, step by step
 
 **Get it.** Download the newest `soundings-<version>-blue-economy.zip` (or `soundings-<version>.zip`, the program

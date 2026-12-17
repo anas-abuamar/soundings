@@ -19,6 +19,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from . import online, papers, runtime
+from . import agents
 from .chats import ChatStore
 from .collection import DEFAULTS, Collection, CollectionError, Workspace
 from .models import (SIZES_GB, CancelScope, ModelError, Models, assistant_sizes, download_size, gb_label,
@@ -95,6 +96,36 @@ def run_pull(model, steps=None):
             job.update(state="error", status=str(e))
     finally:
         scope.__exit__()
+
+
+def base_model(model):
+    """The model an agent runs on, for a model value that names one; any other value unchanged."""
+    agent = agents.resolve(model)
+    return agent["model"] if agent else model
+
+
+def save_agent(data):
+    """Save an agent; with make_ollama, also make an Ollama model under its name with its instructions built in."""
+    agent = agents.save(data)
+    if data.get("make_ollama") and not online.is_online(agent["model"]):
+        name = agents.slug(agent["name"])
+        if name in {m.removesuffix(":latest") for m in _models().installed()} and name != agent.get("ollama_model"):
+            raise agents.AgentError(f"Ollama already has a model called {name}; the agent was saved without one.")
+        _models().derive(name, agent["model"], agents.ollama_system(agent))
+        agent = agents.save({**agent, "ollama_model": name})
+    return agent
+
+
+def delete_agent(agent_id):
+    """Delete an agent, and the Ollama model made for it, if any."""
+    agent = agents.get(agent_id)
+    agents.delete(agent_id)
+    if agent and agent.get("ollama_model"):
+        try:
+            _models().delete(agent["ollama_model"])
+        except ModelError:
+            pass
+    return {"deleted": agent_id}
 
 
 def stop_pull(model):
@@ -242,6 +273,10 @@ class Handler(BaseHTTPRequestHandler):
                                        for m in _models().details()])
             if parts == ["api", "collections"]:
                 return self.send_json([summary(c) for c in Collection.all()])
+            if parts == ["api", "agents"]:
+                return self.send_json({"agents": agents.load(), "templates": agents.TEMPLATES})
+            if len(parts) == 4 and parts[:2] == ["api", "agents"] and parts[3] == "export":
+                return self.send_json(agents.export(parts[2]))
             if parts == ["api", "chats"]:
                 return self.send_json(ChatStore().list())
             if len(parts) == 3 and parts[:2] == ["api", "chats"]:
@@ -261,7 +296,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json({**c.status(), "job": job, "table_list": tables, "local_only": c.local_only,
                                        "local_only_fixed": fixed})
             self.send_json({"error": "not found"}, 404)
-        except CollectionError as e:
+        except (CollectionError, agents.AgentError) as e:
             self.send_json({"error": str(e)}, 400)
         except Exception as e:
             traceback.print_exc()
@@ -309,6 +344,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(online.public())
             if len(parts) == 4 and parts[:2] == ["api", "c"]:
                 return self.collection_action(Collection.open(parts[2]), parts[3], query)
+            if parts == ["api", "agents"]:
+                return self.send_json(save_agent(self.body_json()))
+            if parts == ["api", "agents", "import"]:
+                return self.send_json(agents.import_(self.body_json()))
+            if len(parts) == 4 and parts[:2] == ["api", "agents"] and parts[3] == "delete":
+                return self.send_json(delete_agent(parts[2]))
             if parts == ["api", "chats"]:
                 names = _names(self.body_json())
                 for name in names:
@@ -323,7 +364,7 @@ class Handler(BaseHTTPRequestHandler):
             if len(parts) == 4 and parts[:2] == ["api", "notes"]:
                 return self.note_action(NotebookStore(), int(parts[2]), parts[3], self.body_json())
             self.send_json({"error": "not found"}, 404)
-        except (CollectionError, ModelError) as e:
+        except (CollectionError, ModelError, agents.AgentError) as e:
             self.send_json({"error": str(e)}, 400)
         except Exception as e:
             traceback.print_exc()
@@ -441,7 +482,7 @@ class Handler(BaseHTTPRequestHandler):
         """Run a paper tool (summarize, extract, compare) in a chat, streamed and saved like an answer."""
         chat, names, ws = self.workspace(store, chat_id, data)
         tool, docs = data.get("tool", ""), data.get("docs") or []
-        model = ws.chat_model(data.get("model") or None)
+        model = ws.chat_model(base_model(data.get("model")) or None)  # an agent's tools use its model
         events = papers.run(ws, tool, docs, model)  # checks the tool and the number of documents first
         store.add(chat_id, "user", papers.request_text(tool, docs), {"collections": names, "tool": tool, "docs": docs})
         self.stream(store, chat_id, events, {"collections": names, "model": model, "tool": tool})
@@ -470,7 +511,7 @@ class Handler(BaseHTTPRequestHandler):
                     meta.setdefault("notes", []).append(event["note"])
                 else:
                     meta.update({k: v for k, v in event.items()
-                                 if k in ("route", "sources", "tables", "searched", "connect")})
+                                 if k in ("route", "sources", "tables", "searched", "connect", "agent")})
                 line(event)
         except (BrokenPipeError, ConnectionResetError):
             stopped = True

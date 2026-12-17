@@ -315,6 +315,13 @@ dialog.dlg::backdrop { background: rgba(0, 0, 0, .35); }
 .list li { display: flex; gap: 8px; align-items: center; padding: 7px 2px; border-bottom: 1px solid var(--border); font-size: 14px; }
 .list .name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .list .sub { display: block; font-size: 12px; color: var(--muted); }
+.agent-form textarea { width: 100%; min-height: 220px; resize: vertical; line-height: 1.5; font-size: 13.5px; }
+.agent-form .checks { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 14px; }
+.templates { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; }
+.templates button { text-align: left; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface);
+  padding: 12px; cursor: pointer; display: grid; gap: 4px; }
+.templates button:hover { border-color: var(--accent, #1D95D3); }
+.templates b { font-size: 14px; } .templates span { font-size: 12.5px; color: var(--muted); }
 .chip { font-size: 11px; padding: 1px 8px; border-radius: 99px; white-space: nowrap; background: var(--sunken); color: var(--muted); }
 .chip.indexed { background: var(--ok-soft); color: var(--ok); }
 .chip.new, .chip.changed, .chip.removed { background: var(--warn-soft); color: var(--warn); }
@@ -350,6 +357,7 @@ details > summary { cursor: pointer; }
       <a class="side-link" href="#/" data-new-chat><span data-icon="plus"></span>New chat</a>
       <a class="side-link" href="#/knowledge" id="kbLink"><span data-icon="db"></span>Knowledge</a>
       <a class="side-link" href="#/notebooks" id="nbLink"><span data-icon="book"></span>Notebooks</a>
+      <a class="side-link" href="#/agents" id="agLink"><span data-icon="agent"></span>Agents</a>
       <a class="side-link" href="#/models" id="mdLink"><span data-icon="chip"></span>Models</a>
     </nav>
     <div class="chats" id="chatList" aria-label="Chats"></div>
@@ -400,6 +408,7 @@ const P = {
   chart: '<path d="M4.5 4.5v15h15"/><path d="M8 15l3.5-4.5 3 2.5 4.5-6"/>', table: '<rect x="4" y="5" width="16" height="14" rx="2"/><path d="M4 10h16M10 10v9"/>',
   arrowUp: '<path d="M12 18.5v-13M7 10.5l5-5 5 5"/>', arrowDown: '<path d="M12 5.5v13M7 13.5l5 5 5-5"/>',
   download: '<path d="M12 4.5v11M7.5 11l4.5 4.5 4.5-4.5M5 19.5h14"/>',
+  agent: '<circle cx="12" cy="8" r="3.5"/><path d="M5 19.5c.8-3.5 3.6-5.5 7-5.5s6.2 2 7 5.5"/>',
   chip: '<rect x="6.5" y="6.5" width="11" height="11" rx="2"/><path d="M9.5 3.5v3M14.5 3.5v3M9.5 17.5v3M14.5 17.5v3M3.5 9.5h3M3.5 14.5h3M17.5 9.5h3M17.5 14.5h3"/>',
 };
 const icon = (n) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${P[n] || ""}</svg>`;
@@ -456,15 +465,19 @@ async function refreshStatus() {
     : SETTING_UP.includes(o.state) ? '<span class="dot"></span><span>Starting the assistant…</span>'
     : '<span class="dot bad"></span><span>Assistant offline</span>';
   $("serverPill").title = st.server ? "Ollama is running the models on this computer" : o.message || "";
-  const local = st.chat_models, labels = modelLabels(local, st.recommended), net = st.online?.models || [];
-  const models = [...local, ...net];
+  // an agent's own Ollama model (made for use outside Soundings) is not listed: the agent itself is
+  const made = new Set((S.agents || []).filter((a) => a.ollama_model).flatMap((a) => [a.ollama_model, a.ollama_model + ":latest"]));
+  const local = (st.chat_models || []).filter((m) => !made.has(m)), labels = modelLabels(local, st.recommended), net = st.online?.models || [];
+  const agentValues = (S.agents || []).map((a) => "agent:" + a.id);
+  const models = [...local, ...net, ...agentValues];
   const want = [S.model, st.recommended].find((m) => m && models.includes(m)) || local.find((m) => isAssistant(m)) || models[0] || "";
   S.model = want;
   const opt = (m) => `<option value="${esc(m)}" title="Language model: ${esc(m)}" ${m === want ? "selected" : ""}>${esc(labels[m] || modelName(m))}</option>`;
   const own = local.filter(isAssistant), other = local.filter((m) => !isAssistant(m));
   $("modelSelect").innerHTML = (!models.length ? `<option value="">${ASSISTANT}</option>`
     : own.map(opt).join("") + (other.length ? `<optgroup label="Other models on this computer">${other.map(opt).join("")}</optgroup>` : "")
-      + (net.length ? `<optgroup label="Online: ${esc(st.online.host)}">${net.map(opt).join("")}</optgroup>` : ""))
+      + (net.length ? `<optgroup label="Online: ${esc(st.online.host)}">${net.map(opt).join("")}</optgroup>` : "")
+      + (agentValues.length ? `<optgroup label="Your agents">${agentValues.map(opt).join("")}</optgroup>` : ""))
     + (st.server ? `<option disabled>──────────</option><option value="${MANAGE}">Manage models…</option>` : "");
   $("modelSelect").disabled = !st.server;
   sizeModelPick();
@@ -481,12 +494,26 @@ async function refreshStatus() {
 $("modelSelect").onchange = (e) => {
   if (e.target.value === MANAGE) { e.target.value = S.model; location.hash = "#/models"; return; }
   S.model = e.target.value; store.set("localrag.model", S.model); sizeModelPick(); whereAnswersCome();
+  useAgentSetup(agentOf(S.model));
 };
+const agentOf = (m) => String(m || "").startsWith("agent:") ? (S.agents || []).find((a) => "agent:" + a.id === m) : null;
+function useAgentSetup(agent) {  // choosing an agent also picks its collections and its answer mode
+  if (!agent || !S.chat) return;
+  const known = (agent.collections || []).filter((n) => collectionInfo(n));
+  if (known.length) setCollections(known);
+  if (agent.mode && agent.mode !== S.mode) { S.mode = agent.mode; store.set("localrag.mode", S.mode); renderComposer(); }
+}
+async function loadAgents() {
+  try { const r = await api("/api/agents"); S.agents = r.agents; S.templates = r.templates; }
+  catch (e) { S.agents = S.agents || []; S.templates = S.templates || {}; }
+}
 const isOnline = (m) => String(m || "").startsWith("online:");
-const modelName = (m) => isOnline(m) ? `${m.slice(7)} · online` : String(m).replace(/:latest$/, "");
+const modelName = (m) => agentOf(m) ? agentOf(m).name : isOnline(m) ? `${m.slice(7)} · online` : String(m).replace(/:latest$/, "");
 function whereAnswersCome() {  // the line under the app's name says when answers come from an online service
   const sub = document.querySelector(".app-name span");
-  sub.textContent = isOnline(S.model) ? `Answers from ${S.status?.online?.host || "an online service"}` : "Runs privately on this computer";
+  const agent = agentOf(S.model), base = agent ? agent.model : S.model;
+  sub.textContent = (agent ? `Agent on ${modelName(base)} · ` : "")
+    + (isOnline(base) ? `Answers from ${S.status?.online?.host || "an online service"}` : agent ? "on this computer" : "Runs privately on this computer");
 }
 // The app's own model family (the one it recommends and downloads, gemma4) is shown as Soundings;
 // with several sizes installed each gets a speed label (e2b Fast, e4b Balanced, 26b Thorough). Other models someone
@@ -564,6 +591,105 @@ $("banners").onclick = async (e) => {
 // own. Downloads and added files run on the server; refreshStatus keeps their progress here up to date.
 const TIER_NOTE = { Fast: "Runs on any computer.", Balanced: "Best with an Apple-silicon Mac with 16 GB of memory, or a PC with a graphics card.",
                     Thorough: "Best with an Apple-silicon Mac with 32 GB of memory or more, or a PC with a big graphics card." };
+// ---------- agents ----------
+// A named agent: a model, instructions, the collections it knows and how it answers (agents.py). It is chosen in the
+// model menu like a model. "new/<template>" starts from a template; an id edits that agent.
+const GROUNDING = [["strict", "Only from its collections, with citations (for data and papers)"],
+                   ["guided", "Its collections first, plus what the model knows (for writing code or text)"]];
+const AGENT_MODES = [["auto", "Auto"], ["documents", "Documents"], ["tables", "Tables (SQL)"], ["connect", "Connect"]];
+async function showAgents(arg) {
+  $("view").dataset.collection = "";
+  await loadAgents();
+  if (arg) return editAgent(arg);
+  const list = S.agents.map((a) => `<li><span class="name">${esc(a.name)}<span class="sub">${esc(modelName(a.model))}`
+      + ` · ${a.grounding === "guided" ? "collections + model knowledge" : "only its collections"}`
+      + `${a.collections.length ? " · " + esc(a.collections.join(", ")) : ""}${a.ollama_model ? " · Ollama model " + esc(a.ollama_model) : ""}</span></span>`
+      + `${S.model === "agent:" + a.id ? '<span class="chip indexed">In use</span>' : `<button class="btn" data-use-agent="${esc(a.id)}">Use</button>`}`
+      + `<a class="icon-btn" href="#/agents/${enc(a.id)}" title="Edit" aria-label="Edit ${esc(a.name)}">${icon("pencil")}</a>`
+      + `<button class="icon-btn" data-export-agent="${esc(a.id)}" title="Export to a file" aria-label="Export ${esc(a.name)}">${icon("download")}</button>`
+      + `<button class="icon-btn" data-del-agent="${esc(a.id)}" title="Delete" aria-label="Delete ${esc(a.name)}">${icon("trash")}</button></li>`).join("");
+  const tpl = Object.entries(S.templates || {}).map(([id, t]) =>
+    `<button type="button" data-template="${esc(id)}"><b>${esc(t.title)}</b><span>${esc(t.description)}</span></button>`).join("");
+  $("view").innerHTML = `<div class="page"><div class="page-inner">
+    <div><h1>Agents</h1><p class="muted">An agent is an assistant you name and set up for a job: the model it runs on, its instructions, the collections it knows and how it answers. Choose it in the menu at the top, like a model.</p></div>
+    <div class="card"><h2>Your agents</h2>${S.agents.length ? `<ul class="list">${list}</ul>` : '<p class="muted small">None yet. Start from one below.</p>'}
+      <div class="row"><label class="btn" for="agImport">${icon("plus")}Import an agent file</label><input type="file" id="agImport" accept=".json,application/json" hidden></div>
+      <div class="msgline" id="agMsg"></div></div>
+    <div class="card"><h2>New agent</h2><div class="templates">${tpl}</div></div>
+  </div></div>`;
+  const say = (text, bad) => { $("agMsg").className = "msgline" + (bad ? " bad" : ""); $("agMsg").textContent = text; };
+  $("view").onclick = async (e) => {
+    const t = e.target.closest("[data-template]"), use = e.target.closest("[data-use-agent]");
+    const ex = e.target.closest("[data-export-agent]"), del = e.target.closest("[data-del-agent]");
+    if (t) location.hash = `#/agents/new/${enc(t.dataset.template)}`;
+    if (use) { S.model = "agent:" + use.dataset.useAgent; store.set("localrag.model", S.model); await refreshStatus(); useAgentSetup(agentOf(S.model)); showAgents(); }
+    if (ex) {
+      try {
+        const data = await api(`/api/agents/${enc(ex.dataset.exportAgent)}/export`);
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 1)], { type: "application/json" }));
+        a.download = `${ex.dataset.exportAgent}.soundings-agent.json`; a.click(); URL.revokeObjectURL(a.href);
+      } catch (err) { say(err.message, true); }
+    }
+    if (del && confirm("Delete this agent? Its chats stay; the Ollama model made for it, if any, is removed.")) {
+      try { await api(`/api/agents/${enc(del.dataset.delAgent)}/delete`, {}); if (S.model === "agent:" + del.dataset.delAgent) S.model = ""; await loadAgents(); await refreshStatus(); showAgents(); }
+      catch (err) { say(err.message, true); }
+    }
+  };
+  $("agImport").onchange = async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    try { const a = await api("/api/agents/import", JSON.parse(await file.text())); await loadAgents(); await refreshStatus(); say(`Imported ${a.name}.`);
+          if (!S.status.installed.some((m) => m === a.model || m === a.model + ":latest") && !isOnline(a.model)) say(`Imported ${a.name}. It runs on ${a.model}, which is not on this computer yet: download it on the Models page.`); showAgents(); }
+    catch (err) { say(err instanceof SyntaxError ? "This is not a Soundings agent file." : err.message, true); }
+  };
+}
+function editAgent(arg) {
+  const [first, tplId] = arg.split("/");
+  const isNew = first === "new", tpl = (S.templates || {})[tplId || "blank"] || {};
+  const a = isNew ? { name: tpl.name || "", instructions: tpl.instructions || "", grounding: tpl.grounding || "strict",
+                      mode: tpl.mode || "auto", top_k: tpl.top_k || 5, collections: (tpl.collections || []).filter((n) => collectionInfo(n)),
+                      model: S.status?.recommended || "", template: tplId || "blank" }
+                  : (S.agents.find((x) => x.id === first) || null);
+  if (!a) { location.hash = "#/agents"; return; }
+  const made = new Set((S.agents || []).filter((x) => x.ollama_model).flatMap((x) => [x.ollama_model, x.ollama_model + ":latest"]));
+  const st = S.status || {}, models = [...(st.chat_models || []).filter((m) => !made.has(m)), ...(st.online?.models || [])];
+  if (a.model && !models.includes(a.model)) models.unshift(a.model);
+  const advice = isNew ? tpl.advice : (S.templates?.[a.template]?.advice || "");
+  $("view").innerHTML = `<div class="page"><div class="page-inner">
+    <div><a class="small" href="#/agents">${icon("back")} Agents</a><h1>${isNew ? "New agent" : esc(a.name)}</h1>
+      ${advice ? `<p class="muted">${esc(advice)}</p>` : ""}</div>
+    <form class="card form-grid agent-form" id="agForm" autocomplete="off">
+      <label for="agName">Name</label><input class="field" id="agName" maxlength="60" value="${esc(a.name)}" placeholder="Tidy Coder" required>
+      <label for="agModel">Model</label><select class="field" id="agModel">${models.map((m) => `<option value="${esc(m)}" ${m === a.model ? "selected" : ""}>${esc(modelName(m))}</option>`).join("")}</select>
+      <label for="agText">Instructions</label><textarea class="field" id="agText" placeholder="What it does, and how it should answer">${esc(a.instructions)}</textarea>
+      <label for="agGround">Answers</label><select class="field" id="agGround">${GROUNDING.map(([v, l]) => `<option value="${v}" ${v === a.grounding ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>
+      <label for="agMode">Answer mode</label><select class="field" id="agMode">${AGENT_MODES.map(([v, l]) => `<option value="${v}" ${v === a.mode ? "selected" : ""}>${l}</option>`).join("")}</select>
+      <span>Knows</span><div class="checks">${S.collections.length ? S.collections.map((c) => `<label><input type="checkbox" value="${esc(c.name)}" ${a.collections.includes(c.name) ? "checked" : ""}> ${esc(c.name)}</label>`).join("") : '<span class="muted small">No collections yet: make one in Knowledge (for code, link your project folder).</span>'}</div>
+      <label for="agK">Passages per answer</label><input class="field" id="agK" type="number" min="1" max="20" value="${a.top_k}" style="max-width:90px">
+      <span></span><label class="small"><input type="checkbox" id="agOllama" ${a.ollama_model ? "checked" : ""}> Also make an Ollama model called <b id="agSlug"></b>, to use it outside Soundings (<code>ollama run</code>)</label>
+      <span class="btns"><button class="btn primary" type="submit">Save</button><a class="btn" href="#/agents">Cancel</a></span>
+    </form>
+    <div class="msgline" id="agFormMsg"></div>
+  </div></div>`;
+  const slug = () => $("agName").value.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "…";
+  $("agSlug").textContent = slug(); $("agName").oninput = () => { $("agSlug").textContent = slug(); };
+  const say = (text, bad) => { $("agFormMsg").className = "msgline" + (bad ? " bad" : ""); $("agFormMsg").textContent = text; };
+  $("agForm").onsubmit = async (e) => {
+    e.preventDefault();
+    const body = { id: isNew ? undefined : a.id, name: $("agName").value, model: $("agModel").value, instructions: $("agText").value,
+                   grounding: $("agGround").value, mode: $("agMode").value, top_k: +$("agK").value, template: a.template || "",
+                   collections: [...document.querySelectorAll(".agent-form .checks input:checked")].map((c) => c.value),
+                   make_ollama: $("agOllama").checked, ollama_model: a.ollama_model || "" };
+    say($("agOllama").checked ? "Saving, and making the Ollama model…" : "Saving…");
+    try {
+      const saved = await api("/api/agents", body);
+      await loadAgents(); S.model = "agent:" + saved.id; store.set("localrag.model", S.model); await refreshStatus();
+      location.hash = "#/agents"; toast(`<b>${esc(saved.name)}</b> is saved and chosen. Ask it something in a new chat.`);
+    } catch (err) { say(err.message, true); }
+  };
+}
+
 function showModels() {
   $("view").dataset.collection = "";
   const other = S.status?.model_server && S.status.model_server !== "ollama";
@@ -781,10 +907,13 @@ async function route() {
   const r = parseHash();
   clearTimeout(S.polling);
   closeMenu(); closePop();
+  $("view").onclick = null;  // a page's own click handler (the Agents page) goes with it
   $("app").classList.remove("open");
   $("kbLink").classList.toggle("on", r.page === "knowledge");
   $("nbLink").classList.toggle("on", r.page === "notebooks");
   $("mdLink").classList.toggle("on", r.page === "models");
+  $("agLink").classList.toggle("on", r.page === "agents");
+  if (r.page === "agents") { renderChatList(); return showAgents(r.arg); }
   if (r.page === "models") { renderChatList(); return showModels(); }
   if (r.page === "knowledge") { renderChatList(); return r.arg ? showCollection(r.arg) : showKnowledge(); }
   if (r.page === "notebooks") { renderChatList(); return r.arg ? showNotebook(r.arg) : showNotebooks(); }
@@ -1847,6 +1976,7 @@ function wireCollection(d) {
 
 // ---------- start ----------
 (async () => {
+  await loadAgents();
   await Promise.all([refreshStatus(), refreshCollections().catch(() => {}), refreshChats().catch(() => {})]);
   route();
 })();

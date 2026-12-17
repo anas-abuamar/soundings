@@ -338,6 +338,13 @@ class Models:
                     raise ModelError(msg["error"])
                 yield total, total, msg.get("status", "")
 
+    def derive(self, name, base, system):
+        """Make an Ollama model called name from base with built-in instructions (no new download: the weights are
+        shared). For a named agent, so it can also be used outside Soundings: ollama run <name>."""
+        out = self._json("/api/create", {"model": name, "from": base, "system": system, "stream": False}, timeout=600)
+        if isinstance(out, dict) and out.get("error"):
+            raise ModelError(out["error"])
+
     # -- embeddings and chat ----------------------------------------------------------------------------------
     def embed(self, model, texts):
         """One vector per text."""
