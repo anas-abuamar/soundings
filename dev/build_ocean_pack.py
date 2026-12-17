@@ -1,7 +1,7 @@
 """Build the two ready-made collections of the Blue Economy edition, already indexed, so a new user can ask about the
 Maine data the moment the models are downloaded.
 
-    .venv/bin/python tools/build_ocean_pack.py ../maine-ocean-accounts-db build/pack [--reuse <index.sqlite> ...]
+    .venv/bin/python dev/build_ocean_pack.py ../maine-ocean-accounts-db build/pack [--reuse <index.sqlite> ...]
 
 The maine-ocean-accounts-db repository holds one database. The app gets it as two collections:
 - "Maine Blue Economy": the curated ocean accounts (E, V, P, T, X datasets) and the Gulf of Maine water data

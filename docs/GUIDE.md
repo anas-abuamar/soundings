@@ -444,10 +444,10 @@ llama.cpp server on this computer works too, for search and answers: set `"serve
 **Tests:** `uv run pytest -q` (about 12 s; a fake model stands in for Ollama).
 
 **Making a release:** bump `version` in `pyproject.toml` and `uv.lock`, run the tests, then:
-- `./package.sh` writes `../dist/soundings-<version>.zip`, the program only.
-- `./package.sh --lab` writes `../dist/soundings-<version>-blue-economy.zip`, the program plus the ready-made Maine
+- `dev/package.sh` writes `../dist/soundings-<version>.zip`, the program only.
+- `dev/package.sh --lab` writes `../dist/soundings-<version>-blue-economy.zip`, the program plus the ready-made Maine
   Blue Economy collection. It builds that collection first, if `build/pack` does not have it, with
-  `tools/build_ocean_pack.py` from `../maine-ocean-accounts-db` (it reuses vectors from an index you already have,
+  `dev/build_ocean_pack.py` from `../maine-ocean-accounts-db` (it reuses vectors from an index you already have,
   so it takes seconds instead of ten minutes).
 Neither zip holds your own collections, chats, notebooks, `.venv`, `.ollama`, caches or git history. Attach both,
 and the data download from `../maine-ocean-accounts-db` (`build/make_zip.py`), to the GitHub release.
