@@ -151,6 +151,15 @@
   .step .line::before { content: ""; position: absolute; top: 4px; left: -4px; width: 10px; height: 10px; border-radius: 50%; background: var(--sea2); }
   .step small { display: block; color: var(--muted); font-size: .8rem; }
 
+  .shot { width: 100%; display: block; border: 1px solid var(--line); border-radius: 12px; background: #fff;
+          box-shadow: 0 1px 0 var(--line), 0 18px 40px -22px rgba(40,30,10,.3); }
+  figure { margin: 0; } figcaption { font-size: .88rem; color: var(--muted); margin-top: 10px; }
+  .gallery { display: grid; grid-template-columns: 1fr 1fr; gap: 40px 32px; margin-top: 40px; }
+  .gallery .shot { aspect-ratio: 16 / 10; object-fit: cover; object-position: top left; }
+  @media (max-width: 800px) { .gallery { grid-template-columns: 1fr; } }
+  .ways { list-style: none; padding: 0; margin: 22px 0; display: grid; gap: 14px; }
+  .ways li { border-left: 2px solid var(--sea2); padding-left: 14px; }
+  .ways b { display: block; }
   details { border-top: 1px solid var(--line); padding: 16px 0; }
   details:last-child { border-bottom: 1px solid var(--line); }
   summary { cursor: pointer; font-family: var(--serif); font-size: 1.2rem; list-style: none; display: flex; justify-content: space-between; gap: 20px; }
@@ -166,7 +175,7 @@
 <div class="nav">
   <div class="wrap">
     <a class="logo" href="#"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M3 15c3-2.5 6-2.5 9 0s6 2.5 9 0M3 19c3-2.5 6-2.5 9 0s6 2.5 9 0"/><path d="M12 3v8"/><path d="M9 8l3 3 3-3"/></svg>Soundings</a>
-    <nav aria-label="Sections"><a href="#how">How it works</a><a href="#data">The data</a><a href="#agents">Agents</a><a href="#speed">Speed</a><a href="#start">Get started</a></nav>
+    <nav aria-label="Sections"><a href="#how">How it works</a><a href="#data">The data</a><a href="#agents">Agents</a><a href="#screens">Screens</a><a href="#speed">Speed</a><a href="#start">Get started</a></nav>
     <a class="btn dark" href="https://github.com/anas-abuamar/soundings/releases/latest/download/soundings-blue-economy.zip">Download</a>
   </div>
 </div>
@@ -189,7 +198,7 @@
       <div class="ui-bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="title">Soundings</span><span class="pill">Maine Blue Economy</span></div>
       <div class="ui-body">
         <div class="q">How do Gulf of Maine bottom temperatures relate to Maine lobster landings?</div>
-        <div class="a-head"><b style="color:var(--ink)">Soundings</b><span class="tag">Connect</span><span>57 years in common</span></div>
+        <div class="a-head"><b style="color:var(--ink)">Soundings</b><span class="tag">Connect</span><span>57 years side by side</span></div>
         <div class="series">
           <div class="lbl"><span>Bottom temperature, Gulf of Maine · °C</span><span>V07</span></div>
           <svg viewBox="0 0 440 70" preserveAspectRatio="none"><polyline fill="none" stroke="var(--sea2)" stroke-width="2" points="0.0,47.0 7.9,54.6 15.7,55.9 23.6,57.6 31.4,63.1 39.3,66.0 47.1,53.4 55.0,55.4 62.9,52.3 70.7,53.5 78.6,43.8 86.4,27.7 94.3,22.8 102.1,49.8 110.0,56.4 117.9,55.4 125.7,51.5 133.6,58.3 141.4,58.5 149.3,53.5 157.1,41.6 165.0,41.1 172.9,36.5 180.7,42.9 188.6,38.5 196.4,46.5 204.3,42.8 212.1,37.0 220.0,55.9 227.9,43.5 235.7,29.4 243.6,29.4 251.4,31.0 259.3,32.5 267.1,47.6 275.0,38.8 282.9,31.2 290.7,36.8 298.6,31.5 306.4,43.3 314.3,53.0 322.1,48.4 330.0,32.0 337.9,42.9 345.7,46.4 353.6,46.7 361.4,31.0 369.3,22.1 377.1,18.2 385.0,18.7 392.9,21.1 400.7,19.5 408.6,13.7 416.4,16.3 424.3,13.7 432.1,11.3 440.0,4.0"/></svg>
@@ -200,9 +209,9 @@
           <div class="lbl" style="margin-top:2px"><span>1964</span><span>2020</span></div>
         </div>
         <div class="figs">
-          <div class="fig"><b>+0.75</b><span>yearly values, r</span></div>
-          <div class="fig"><b>+0.27</b><span>year-to-year changes, r</span></div>
-          <div class="fig"><b>none</b><span>delay that fits better</span></div>
+          <div class="fig"><b>+0.75</b><span>how closely they match (−1 to +1)</span></div>
+          <div class="fig"><b>+0.27</b><span>match of the yearly ups and downs</span></div>
+          <div class="fig"><b>none</b><span>a time lag does not help</span></div>
         </div>
         <div class="caution">Most of the match comes from a long-term trend both share. Dealer reporting became mandatory in
           2004, so earlier landings are not strictly comparable (landmine L01).</div>
@@ -217,17 +226,17 @@
     <div>
       <p class="kicker">How it works</p>
       <h2>It shows its work.</h2>
-      <p class="lede">An answer is only as good as the numbers behind it. Soundings keeps the arithmetic, the query and the
-        source of every number in plain sight, and warns you about the known traps in each dataset.</p>
+      <p class="lede">An answer is only as good as the numbers behind it. Soundings shows where every number came from,
+        does the maths itself, and warns you about the known problems in each dataset.</p>
     </div>
     <ol class="steps">
-      <li><div><h3>Ask in plain language</h3><p>"How do bottom temperatures relate to lobster landings?" or "Which datasets
-        cover coastal employment?" No query language, no spreadsheets.</p></div></li>
-      <li><div><h3>It finds and lines up the data</h3><p>It searches the Maine data and your own files, picks the series,
-        lines them up by year and computes how they move together. The app does the arithmetic, not the language model,
-        so the figures are exact.</p></div></li>
-      <li><div><h3>You see where everything came from</h3><p>Each statement cites its passage, each chart names its
-        series, each numbers answer shows its query, and the data's own cautions come with it.</p></div></li>
+      <li><div><h3>Ask in plain language</h3><p>"How do bottom temperatures relate to lobster landings?" or "Which data
+        covers jobs on the coast?" No spreadsheets, no special commands.</p></div></li>
+      <li><div><h3>It finds and lines up the figures</h3><p>It finds the right figures in the Maine data or in your own
+        files, lines them up year by year and works out how closely they move together. The app does the maths itself
+        instead of leaving it to the AI, so the figures are exact.</p></div></li>
+      <li><div><h3>You see where everything came from</h3><p>Every sentence points to the document it came from, every
+        chart says which data it shows, and the data's known problems are listed alongside.</p></div></li>
     </ol>
   </div>
 </section>
@@ -236,8 +245,8 @@
   <div class="wrap">
     <p class="kicker">The data</p>
     <h2>Maine's blue economy, gathered in one place.</h2>
-    <p class="lede">The numbers that describe Maine's coast are spread across state and federal agencies, in different
-      formats and with different traps. Here they sit side by side, each with its source and its cautions.</p>
+    <p class="lede">The figures that describe Maine's coast are spread across many state and federal agencies, each in
+      its own format and with its own pitfalls. Here they sit side by side, each with its source and its warnings.</p>
     <div class="facts">
       <div><b>55</b><span>datasets with numbers, plus 51 more catalogued for later</span></div>
       <div><b>About 25</b><span>original sources: Maine DMR, NOAA, BLS, Census, BEA, NOEP, NERACOOS and others</span></div>
@@ -245,23 +254,23 @@
       <div><b>1.7 million</b><span>values, of which about 60% are daily weather and ocean readings</span></div>
     </div>
     <div class="cols">
-      <div><h3>The ocean economy</h3><p>Landings by species, county, town, port and zone; prices; licences and trap
-        tags; aquaculture leases; businesses, jobs, wages and output by ocean sector (NOAA ENOW and NOEP); BLS, Census and
-        BEA figures.</p></div>
-      <div><h3>The Maine data library</h3><p>247 fact-checked series gathered to revisit "the gilded trap" (Steneck et al.
-        2011): dependence on lobster, costs, exposed towns and counties, housing, working waterfront, tourism, markets,
-        finance and workforce.</p></div>
-      <div><h3>The Gulf of Maine's water</h3><p>Sea temperature, sea level, weather and storms; monthly temperature,
-        salinity and chlorophyll from the NERACOOS buoys, 30 coastal and offshore stations, and Bigelow's Damariscotta
-        River Time Series.</p></div>
+      <div><h3>The ocean economy</h3><p>Catches by species, county, town, harbour and lobster zone; prices; licences
+        and trap tags; aquaculture leases; businesses, jobs and wages in fishing, tourism, shipping and other ocean
+        industries; income by county.</p></div>
+      <div><h3>The Maine data library</h3><p>247 fact-checked sets of figures gathered to revisit a well-known study of
+        Maine's dependence on lobster, "the gilded trap": costs, the towns most exposed, housing, working waterfronts,
+        tourism, markets, loans and the people who fish.</p></div>
+      <div><h3>The Gulf of Maine's water</h3><p>Sea temperature, sea level, weather and storms, and monthly readings of
+        temperature, saltiness and plankton from ocean buoys, 30 coastal and offshore stations, and Bigelow's own
+        measurements in the Damariscotta River.</p></div>
     </div>
     <div class="who">
       <div><h3>Harvesters and co-ops</h3><p>Prices, landings by port and zone, bait and fuel costs.<em>"How does the lobster price relate to herring bait?"</em></p></div>
-      <div><h3>Towns and planners</h3><p>Dependence on fishing, working waterfront, housing pressure.<em>"Which datasets describe housing pressure in coastal towns?"</em></p></div>
-      <div><h3>Researchers and students</h3><p>Long series with sources and flags, ready in R or Python.<em>"What does the Damariscotta River Time Series measure?"</em></p></div>
-      <div><h3>Policy and funding</h3><p>The ocean economy by sector and county, and how it changed.<em>"Which datasets cover coastal employment, and their caveats?"</em></p></div>
+      <div><h3>Towns and planners</h3><p>How much a town leans on fishing, working waterfronts, housing.<em>"Which data describes housing pressure in coastal towns?"</em></p></div>
+      <div><h3>Researchers and students</h3><p>Long records with their sources, ready for Excel, R or Python.<em>"What does the Damariscotta River Time Series measure?"</em></p></div>
+      <div><h3>Policy and funding</h3><p>The ocean economy by industry and county, and how it changed.<em>"Which data covers jobs on the coast, and what are its limits?"</em></p></div>
     </div>
-    <p class="muted" style="margin-top:34px;font-size:.92rem">Prefer the raw data? The <a href="https://github.com/anas-abuamar/soundings/releases/latest/download/maine-blue-economy-data.zip">data download</a>
+    <p class="muted" style="margin-top:34px;font-size:.92rem">Want the figures themselves? The <a href="https://github.com/anas-abuamar/soundings/releases/latest/download/maine-blue-economy-data.zip">data download</a>
       has CSV and Parquet files, the DuckDB database and a page to browse it in any browser. NOEP, Maine DMR and DaRTS data
       are republished with permission; sources and credit lines are in <a href="https://github.com/anas-abuamar/soundings/blob/main/DATA.md">DATA.md</a>.</p>
   </div>
@@ -272,12 +281,11 @@
     <div>
       <p class="kicker">Agents and teams</p>
       <h2>Assistants you name, for the jobs you do.</h2>
-      <p class="lede">Set up an agent for one job: the model it runs on, its instructions, the collections it knows, and
-        whether it answers only from them. Then let agents work together: a panel that compares answers, a relay that
-        passes work along, or a writer with a reviewer.</p>
-      <p class="muted">Start from a template: readable code writer, code reviewer, Maine data analyst, paper reviewer,
-        plain-language writer. Share an agent with a colleague as a small file. Good code needs a bigger model than the
-        default, or an online one.</p>
+      <p class="lede">An agent is an assistant you set up for one job and give a name. You tell it what to do, which of
+        your files it should know, and whether it may only answer from them.</p>
+      <p class="muted">Start from a ready-made one: a writer of clear code, a code reviewer, a Maine data analyst, a
+        reviewer of research papers, or a writer who turns technical answers into plain language. Share an agent with a
+        colleague as a small file. Writing good code needs a larger AI model than the built-in one.</p>
     </div>
     <div style="display:grid;gap:18px">
       <div class="ui" role="img" aria-label="The Agents page: three agents and the models they run on">
@@ -300,6 +308,43 @@
   </div>
 </section>
 
+<section id="teams">
+  <div class="wrap split wide-right">
+    <div>
+      <p class="kicker">Teams</p>
+      <h2>Agents that work together.</h2>
+      <p class="lede">Give one question to several agents, and let each do its part.</p>
+      <ul class="ways">
+        <li><b>A panel</b><span class="muted">Each agent answers its own way; one of them brings the answers together and says where they agree.</span></li>
+        <li><b>A relay</b><span class="muted">Each agent takes the previous one's work a step further: one finds the figures, the next explains them in plain words.</span></li>
+        <li><b>A writer and a reviewer</b><span class="muted">One drafts, the other checks it, and the first fixes what the reviewer found.</span></li>
+      </ul>
+      <p class="muted">Every step shows in the answer, so you can see who did what. Steps run one after another: a team of
+        three took about 15 minutes on our older laptop, and runs faster with a larger computer or an online AI.</p>
+    </div>
+    <figure><img class="shot" src="screenshots/team.png" alt="A real team answer in Soundings: Tidy Coder drafts, Code Reviewer reviews, Tidy Coder revises; the final code below the steps">
+      <figcaption>A real answer from the ready-made "Code with a reviewer" team: the three steps, then the result.</figcaption></figure>
+  </div>
+</section>
+
+<section id="screens">
+  <div class="wrap">
+    <p class="kicker">Screens</p>
+    <h2>The real app.</h2>
+    <p class="lede">Screenshots of Soundings as it is today, running on a laptop.</p>
+    <div class="gallery">
+      <figure><img class="shot" src="screenshots/start.png" alt="The start screen with suggested questions about the Maine data" loading="lazy">
+        <figcaption>Start with a suggested question, or type your own.</figcaption></figure>
+      <figure><img class="shot" src="screenshots/connect-top.png" alt="Two series compared year by year, with the figures" loading="lazy">
+        <figcaption>Two things compared year by year, with the figures worked out by the app.</figcaption></figure>
+      <figure><img class="shot" src="screenshots/documents.png" alt="An answer with numbered links to its sources" loading="lazy">
+        <figcaption>Every answer links to the documents it used.</figcaption></figure>
+      <figure><img class="shot" src="screenshots/teams.png" alt="The Teams area of the Agents page: ready-made teams and your own" loading="lazy">
+        <figcaption>Make a team from a ready-made one, or from your own agents.</figcaption></figure>
+    </div>
+  </div>
+</section>
+
 <section id="local">
   <div class="wrap split wide-right">
     <div>
@@ -309,16 +354,16 @@
         what it needs; after that it works without internet.</p>
       <p class="muted">Updates are one click and keep your collections, chats and agents. Removing it is a double-click
         on <code>uninstall.command</code> or <code>uninstall.bat</code>, which asks before deleting anything. On a slow
-        or full computer, an online model with your own key can write the answers instead.</p>
+        or full computer, a paid online AI service (with your own account key) can write the answers instead.</p>
     </div>
     <div class="ui" role="img" aria-label="What Soundings puts on your computer, with sizes">
       <div class="ui-bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="title">On this computer</span></div>
       <div class="rows">
         <div class="row"><span class="tick">✓</span><span class="name">Soundings<small>the app and its own Python</small></span><span class="size">about 120 MB</span><span class="state ok">ready</span></div>
-        <div class="row"><span class="tick">✓</span><span class="name">Ollama<small>runs the models; your own copy is used if you have one</small></span><span class="size">190 MB on a Mac</span><span class="state ok">running</span></div>
-        <div class="row"><span class="tick">✓</span><span class="name">Search model<small>embeddinggemma: finds the passages</small></span><span class="size">620 MB</span><span class="state ok">ready</span></div>
-        <div class="row"><span class="tick">✓</span><span class="name">Language model<small>gemma4:e2b, sized for this computer</small></span><span class="size">4.6 GB</span><span class="state ok">ready</span></div>
-        <div class="row"><span class="tick">✓</span><span class="name">Maine data<small>two collections, already indexed</small></span><span class="size">about 40 MB</span><span class="state ok">ready</span></div>
+        <div class="row"><span class="tick">✓</span><span class="name">Ollama<small>the free program that runs AI models</small></span><span class="size">190 MB on a Mac</span><span class="state ok">running</span></div>
+        <div class="row"><span class="tick">✓</span><span class="name">Search model<small>finds the right paragraphs</small></span><span class="size">620 MB</span><span class="state ok">ready</span></div>
+        <div class="row"><span class="tick">✓</span><span class="name">AI model<small>writes the answers; sized for this computer</small></span><span class="size">4.6 GB</span><span class="state ok">ready</span></div>
+        <div class="row"><span class="tick">✓</span><span class="name">Maine data<small>ready to ask, nothing to prepare</small></span><span class="size">about 40 MB</span><span class="state ok">ready</span></div>
       </div>
       <div class="total"><span>Total on disk</span><span>about 5.6 GB: the models in Ollama's folder, the rest in the Soundings folder</span></div>
     </div>
@@ -330,16 +375,16 @@
     <div>
       <p class="kicker">Speed</p>
       <h2>Measured, not promised.</h2>
-      <p class="lede">Timed on a 2018 Intel MacBook Pro with no graphics card, the slowest kind of computer it supports.
-        A recent Mac with Apple silicon, a PC with a graphics card or an online model is faster; we have not timed those yet.</p>
+      <p class="lede">Timed on a 2018 MacBook Pro with no graphics card, the slowest kind of computer it supports. Newer
+        Macs, PCs with a graphics card and online AI services are faster; we have not timed those yet.</p>
     </div>
     <table class="time">
-      <tr><td>First start: download the models and Ollama<small>5.2 GB, on a fast connection</small><div class="bar" style="width:24%"></div></td><td>3.5 min</td></tr>
-      <tr><td>A question answered from documents<small>with citations</small><div class="bar" style="width:6%"></div></td><td>45–60 s</td></tr>
-      <tr><td>Two measures lined up by year<small>Connect, with chart and figures</small><div class="bar" style="width:10%"></div></td><td>1.5 min</td></tr>
-      <tr><td>Index a project's code<small>16 files, 268 passages</small><div class="bar" style="width:24%"></div></td><td>3.5 min</td></tr>
-      <tr><td>A code agent writes a function<small>qwen2.5-coder:7b</small><div class="bar" style="width:40%"></div></td><td>6 min</td></tr>
-      <tr><td>A team of three steps<small>draft, review, revision</small><div class="bar" style="width:100%"></div></td><td>15 min</td></tr>
+      <tr><td>First start: download everything it needs<small>5.2 GB, on a fast connection</small><div class="bar" style="width:24%"></div></td><td>3.5 min</td></tr>
+      <tr><td>A question answered from the documentation<small>with its sources</small><div class="bar" style="width:6%"></div></td><td>45–60 s</td></tr>
+      <tr><td>Comparing two things year by year<small>with a chart and the figures</small><div class="bar" style="width:10%"></div></td><td>1.5 min</td></tr>
+      <tr><td>Reading in a code project<small>16 files</small><div class="bar" style="width:24%"></div></td><td>3.5 min</td></tr>
+      <tr><td>A coding assistant writes a short function<small>with a mid-sized code model</small><div class="bar" style="width:40%"></div></td><td>6 min</td></tr>
+      <tr><td>A team of agents, three steps<small>draft, review, fix</small><div class="bar" style="width:100%"></div></td><td>15 min</td></tr>
       <tr><td>Update to a new version<small>17 MB, keeps everything</small><div class="bar" style="width:2%"></div></td><td>under 1 min</td></tr>
     </table>
   </div>
@@ -355,9 +400,9 @@
           <a href="https://github.com/anas-abuamar/soundings/releases/latest/download/soundings-blue-economy.zip">download the zip</a>,
           unzip it and double-click <code>start.command</code> (Mac) or <code>start.bat</code> (Windows).</p></div></li>
         <li><div><h3>Let it set itself up</h3><p>A checklist in your browser downloads what it needs, about 5 GB, with
-          nothing to click. On Linux, install <a href="https://ollama.com/download">Ollama</a> first.</p></div></li>
-        <li><div><h3>Ask</h3><p>Click a starter question, or type your own. Add your own files under Knowledge, and your
-          own agents under Agents.</p></div></li>
+          nothing to click. On Linux, install <a href="https://ollama.com/download">Ollama</a> (free) first.</p></div></li>
+        <li><div><h3>Ask</h3><p>Click a suggested question, or type your own. Add your own files under Knowledge, and set
+          up assistants under Agents.</p></div></li>
       </ol>
     </div>
     <div class="term">
@@ -377,19 +422,30 @@
     <div><p class="kicker">Questions</p><h2>Good to know.</h2></div>
     <div>
       <details><summary>Does my data leave my computer?</summary>
-        <p>No. The models run on your computer, and after the first setup Soundings works without internet. If you choose
-          an online model, each question and the passages found for it go to that service.</p></details>
+        <p>No. The AI runs on your computer, and after the first setup Soundings works without internet. If you choose an
+          online AI service, each question and the paragraphs found for it are sent to that service.</p></details>
       <details><summary>Can I trust the answers?</summary>
-        <p>Relationship answers compute their figures exactly, and numbers answers show their query, but a small model can
-          still pick the wrong series or misread a passage: read the query, and use a bigger model or an online one for
-          numbers questions. Every answer links to its sources.</p></details>
-      <details><summary>Why search the files instead of giving the model everything?</summary>
-        <p>Everything would not fit, and it would be slow and less accurate. The Maine data's documentation alone is about 350,000 tokens (the word-pieces a model reads), and the data itself is 176 MB, far more than any model can read at once. On a laptop the default model reads about 40 tokens a second, so reading just the documentation for every question would take over two hours. Instead Soundings searches first and gives the model only the five most relevant passages, about a page, while the app itself does the arithmetic over the full tables. Models also answer better from a few relevant passages than from a huge pile, and you can see exactly which passages an answer used. New files only need adding to the search index: no retraining.</p></details>
-      <details><summary>How do the models here compare with the best models?</summary>
-        <p>The default model, gemma4:e2b, is small enough to run on a laptop without a graphics card: a few billion parameters in a 4.6 GB download. The leading models from Anthropic, OpenAI and Google are many times larger, run in data centres, and are much better at reasoning, at writing database queries and code, and at following long instructions. In our tests the small model explained the data well when the app did the maths, but often wrote the wrong query for numbers questions. The trade-off: a local model is free, private and works offline; a leading model is smarter and faster, but costs a few cents a question and sees your questions and the passages found for them. Soundings lets you choose: a bigger local model on the Models page, or an online model with your own key, for all questions or for one agent.</p></details>
+        <p>When it compares two things, the app does the maths itself, so the figures are exact. But a small AI can still
+          pick the wrong figures or misread a paragraph, especially for exact numbers. Every answer links to its sources,
+          so you can check; for questions about exact numbers, a larger or online AI does better.</p></details>
+      <details><summary>Why does it look things up instead of reading everything?</summary>
+        <p>Because everything would not fit, and it would be slow. The Maine documentation alone is about 230,000 words,
+          the length of three novels, and the figures themselves fill 176 MB, far more than any AI can read at once. On a
+          laptop, reading just the documentation for every question would take about two hours. Instead Soundings looks
+          up the few paragraphs that matter, about a page, and does the maths on the full tables itself. The AI also
+          answers better from one relevant page than from a mountain of text, and you can see exactly which paragraphs
+          it used.</p></details>
+      <details><summary>How does its AI compare with the best AI systems?</summary>
+        <p>The built-in AI is small enough for an ordinary laptop with no graphics card: a 4.6 GB download. The best AI
+          systems today, from companies such as Anthropic, OpenAI and Google, are far larger and run in data centres:
+          they reason better and write better code and database queries. In our tests the small AI explained the data
+          well when the app did the maths, but often got questions about exact numbers wrong. The trade-off: the
+          built-in AI is free, private and works offline; a leading one is smarter and faster, but costs a few cents a
+          question and sees your questions. Soundings lets you choose: a larger AI on your computer, or an online
+          service with your own account key.</p></details>
       <details><summary>Which computers does it run on?</summary>
-        <p>Macs, Windows and Linux. A laptop with 8 GB of memory runs the smallest model. It has been tested on an Intel
-          Mac; Apple-silicon Macs, Windows and Linux have had less testing, so please
+        <p>Macs, Windows and Linux. A laptop with 8 GB of memory is enough. It has been tested on an older Intel Mac;
+          newer Macs, Windows and Linux have had less testing, so please
           <a href="https://github.com/anas-abuamar/soundings/issues">report problems</a>.</p></details>
       <details><summary>Why does my Mac warn me about start.command?</summary>
         <p>macOS checks programs downloaded through a web browser, and Soundings is not yet signed with an Apple developer
