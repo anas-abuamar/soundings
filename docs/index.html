@@ -7,15 +7,15 @@
 <meta name="description" content="A free app from Bigelow Laboratory. Ask Maine's blue economy data and your own files in plain language, on your own computer, with the sources behind every answer.">
 <style>
   :root {
-    --paper: #f5f2ea; --paper2: #ece7dc; --card: #fffdf8; --ink: #1c1a16; --muted: #6a645a; --line: #ddd6c8;
-    --sea: #1f4e6e; --sea2: #2f7ea8; --buoy: #c8612d; --ok: #3f7d4e;
+    --paper: #eef4f7; --paper2: #e0eaf0; --card: #f9fcfd; --ink: #0e2233; --muted: #4f6475; --line: #cddbe4;
+    --sea: #165a82; --sea2: #2a86b8; --buoy: #d0603a; --ok: #2f7d63;
     --serif: ui-serif, "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
     --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
     --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   }
   @media (prefers-color-scheme: dark) {
-    :root { --paper: #161513; --paper2: #1e1c19; --card: #1f1d1a; --ink: #ece7dc; --muted: #a59e91; --line: #34312c;
-            --sea: #9ccbe6; --sea2: #6fb3dc; --buoy: #e58a5a; --ok: #7cc08d; }
+    :root { --paper: #0a1823; --paper2: #0f2231; --card: #102534; --ink: #e3eef5; --muted: #9bb3c4; --line: #20394b;
+            --sea: #8fd0f0; --sea2: #5bb3e0; --buoy: #ee8a66; --ok: #6cc6a2; }
   }
   * { box-sizing: border-box; }
   html { scroll-behavior: smooth; scroll-padding-top: 64px; }
@@ -52,14 +52,14 @@
   .nav .btn { padding: 7px 16px; font-size: .9rem; }
 
   /* hero */
-  .hero { padding: 88px 0 96px; }
+  .hero { padding: 88px 0 96px; background: linear-gradient(180deg, var(--paper2) 0%, var(--paper) 100%); }
   .hero h1 { max-width: 13ch; margin-bottom: 24px; }
   .hero .lede { margin-bottom: 30px; }
   .ctas { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
   .fine { font-size: .9rem; color: var(--muted); margin-top: 22px; }
 
   /* interface previews */
-  .ui { background: var(--card); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 1px 0 var(--line), 0 18px 40px -18px rgba(40,30,10,.25);
+  .ui { background: var(--card); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 1px 0 var(--line), 0 18px 40px -18px rgba(10,40,70,.25);
         font-size: .9rem; overflow: hidden; }
   .ui-bar { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: .8rem; }
   .ui-bar .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--line); }
@@ -82,11 +82,11 @@
   .chip i { font-style: normal; color: var(--sea); margin-right: 4px; }
 
   /* terminal */
-  .term { background: #1b1a17; color: #e9e4d8; border-radius: 14px; font: .84rem/1.7 var(--mono); overflow: hidden; }
-  .term .ui-bar { border-color: #2d2b27; color: #8f887a; } .term .ui-bar .dot { background: #3a3833; }
+  .term { background: #0b1c29; color: #e3eef5; border-radius: 14px; font: .84rem/1.7 var(--mono); overflow: hidden; }
+  .term .ui-bar { border-color: #1d3446; color: #8aa6ba; } .term .ui-bar .dot { background: #2a4558; }
   .term pre { margin: 0; padding: 16px 18px 18px; white-space: pre-wrap; word-break: break-word; }
-  .term .p { color: #8f887a; } .term .g { color: #9fd3a8; } .term .c { color: #8fc6ea; }
-  .term button { margin-left: auto; background: #2d2b27; color: #e9e4d8; border: 0; border-radius: 6px; font: 600 .74rem var(--sans); padding: 4px 10px; cursor: pointer; }
+  .term .p { color: #8aa6ba; } .term .g { color: #8fe0be; } .term .c { color: #8fd0f0; }
+  .term button { margin-left: auto; background: #1d3446; color: #e3eef5; border: 0; border-radius: 6px; font: 600 .74rem var(--sans); padding: 4px 10px; cursor: pointer; }
 
   /* steps */
   .steps { display: grid; gap: 22px; counter-reset: s; margin-top: 8px; }
@@ -129,7 +129,7 @@
   .facts b { display: block; font-family: var(--serif); font-weight: 500; font-size: 2rem; line-height: 1.1; }
   .facts span { font-size: .85rem; color: var(--muted); }
   @media (max-width: 700px) { .facts { grid-template-columns: repeat(2, 1fr); } }
-  .cols { display: grid; grid-template-columns: repeat(3, 1fr); gap: 36px; }
+  .cols { display: grid; grid-template-columns: repeat(2, 1fr); gap: 48px; }
   @media (max-width: 900px) { .cols { grid-template-columns: 1fr; gap: 26px; } }
   .cols h3 { font-size: 1.15rem; }
   .cols p { color: var(--muted); font-size: .96rem; }
@@ -152,7 +152,7 @@
   .step small { display: block; color: var(--muted); font-size: .8rem; }
 
   .shot { width: 100%; display: block; border: 1px solid var(--line); border-radius: 12px; background: #fff;
-          box-shadow: 0 1px 0 var(--line), 0 18px 40px -22px rgba(40,30,10,.3); }
+          box-shadow: 0 1px 0 var(--line), 0 18px 40px -22px rgba(10,40,70,.3); }
   figure { margin: 0; } figcaption { font-size: .88rem; color: var(--muted); margin-top: 10px; }
   .gallery { display: grid; grid-template-columns: 1fr 1fr; gap: 40px 32px; margin-top: 40px; }
   .gallery .shot { aspect-ratio: 16 / 10; object-fit: cover; object-position: top left; }
@@ -160,6 +160,13 @@
   .ways { list-style: none; padding: 0; margin: 22px 0; display: grid; gap: 14px; }
   .ways li { border-left: 2px solid var(--sea2); padding-left: 14px; }
   .ways b { display: block; }
+  .sources { border: 1px solid var(--line); border-radius: 14px; padding: 14px 20px; margin: -18px 0 44px; background: var(--card); }
+  .sources summary { font-family: var(--sans); font-size: 1rem; font-weight: 600; color: var(--sea); }
+  .src-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 8px 40px; margin-top: 16px; }
+  .src-grid h3 { font-family: var(--sans); font-size: .82rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 14px 0 6px; }
+  .src-grid ul { list-style: none; margin: 0; padding: 0; }
+  .src-grid li { font-size: .92rem; color: var(--muted); padding: 6px 0; border-top: 1px solid var(--line); }
+  .src-grid li b { display: block; color: var(--ink); font-weight: 600; }
   details { border-top: 1px solid var(--line); padding: 16px 0; }
   details:last-child { border-bottom: 1px solid var(--line); }
   summary { cursor: pointer; font-family: var(--serif); font-size: 1.2rem; list-style: none; display: flex; justify-content: space-between; gap: 20px; }
@@ -249,17 +256,26 @@
       its own format and with its own pitfalls. Here they sit side by side, each with its source and its warnings.</p>
     <div class="facts">
       <div><b>55</b><span>datasets with numbers, plus 51 more catalogued for later</span></div>
-      <div><b>About 25</b><span>original sources: Maine DMR, NOAA, BLS, Census, BEA, NOEP, NERACOOS and others</span></div>
+      <div><b>35</b><span>sources the figures come from, from state agencies to research labs: <a href="#sources">see them all</a></span></div>
       <div><b>1851–today</b><span>from the oldest weather records to this year's figures</span></div>
       <div><b>1.7 million</b><span>values, of which about 60% are daily weather and ocean readings</span></div>
     </div>
+    <details class="sources" id="sources"><summary>See all 35 sources, and what each one provides</summary>
+      <div class="src-grid">
+        <div><h3>State of Maine</h3><ul><li><b>Department of Marine Resources</b> catches by species, county, town, harbour and zone; clam landings; licences and trap tags; aquaculture leases; Boothbay Harbor sea temperature; the inshore trawl survey</li><li><b>Department of Environmental Protection</b> beach water-quality monitoring</li><li><b>Maine Revenue Services</b> taxable sales and property values by town</li><li><b>MaineHousing</b> housing affordability by town</li><li><b>Maine Office of Tourism</b> visitors and their spending</li></ul></div>
+        <div><h3>NOAA</h3><ul><li><b>NOAA Fisheries</b> commercial landings (FOSS), fishing-community indicators, fish stock assessments</li><li><b>Northeast Fisheries Science Center</b> bottom temperature, ecosystem indicators</li><li><b>Office for Coastal Management</b> the ocean economy by industry (ENOW)</li><li><b>National Centers for Environmental Information</b> sea surface temperature, Portland weather, storm events</li><li><b>National Data Buoy Center</b> offshore buoys: wind, waves, water temperature</li><li><b>Tides and Currents (CO-OPS)</b> tide gauges: sea level and water temperature</li><li><b>Pacific Marine Environmental Laboratory</b> the Gulf of Maine ocean-acidification mooring, with the University of New Hampshire</li><li><b>Climate Prediction Center</b> the North Atlantic Oscillation</li></ul></div>
+        <div><h3>Other federal agencies</h3><ul><li><b>Bureau of Labor Statistics</b> jobs and wages by industry and county</li><li><b>Census Bureau</b> businesses, self-employed workers, population, housing, community surveys</li><li><b>Bureau of Economic Analysis</b> the marine economy account; GDP and income by county</li><li><b>Energy Information Administration</b> diesel and fuel prices</li><li><b>Federal Reserve (FRED)</b> the bank prime rate and producer price indexes</li><li><b>FDIC and NCUA</b> bank deposits and lending to fishing in coastal towns</li><li><b>Small Business Administration</b> small-business loans</li><li><b>FEMA</b> storm-damage public assistance</li><li><b>Department of Agriculture</b> the Census of Aquaculture for Maine</li><li><b>NASA SeaBASS</b> Gulf of Maine ferry-line measurements (GNATS)</li></ul></div>
+        <div><h3>Research, regional and industry</h3><ul><li><b>National Ocean Economics Program</b> the ocean economy by sector, Center for the Blue Economy, Middlebury Institute</li><li><b>Atlantic States Marine Fisheries Commission</b> lobster surveys and young-lobster counts; elver quotas</li><li><b>NERACOOS and the University of Maine</b> the Gulf of Maine buoy array</li><li><b>Gulf of Maine Lobster Foundation</b> bottom temperatures measured by fishermen (eMOLT)</li><li><b>Colorado State University</b> the Atlantic Multidecadal Oscillation</li><li><b>Island Institute</b> housing affordability and working-waterfront estimates</li><li><b>Maine Aquaculture Association</b> the economic contribution of aquaculture, and expected growth</li><li><b>Freddie Mac and Zillow</b> mortgage rates and home values</li><li><b>Bigelow Laboratory for Ocean Sciences</b> the Damariscotta River Time Series, and the fact-checked data library</li></ul></div>
+        <div><h3>Canada</h3><ul><li><b>Fisheries and Oceans Canada</b> Scotian Shelf and Bay of Fundy stations; Canadian lobster landings</li><li><b>Statistics Canada</b> population of Newfoundland and Labrador, for comparison</li><li><b>Smart Atlantic</b> the Saint John buoy</li></ul></div>
+      </div>
+      <p class="muted" style="font-size:.88rem;margin-top:18px">Some entries group a few closely related offices or companies. NOEP, Maine DMR and DaRTS
+        figures are republished with permission; the credit line for each dataset is in
+        <a href="https://github.com/anas-abuamar/soundings/blob/main/DATA.md">DATA.md</a>.</p>
+    </details>
     <div class="cols">
       <div><h3>The ocean economy</h3><p>Catches by species, county, town, harbour and lobster zone; prices; licences
         and trap tags; aquaculture leases; businesses, jobs and wages in fishing, tourism, shipping and other ocean
         industries; income by county.</p></div>
-      <div><h3>The Maine data library</h3><p>247 fact-checked sets of figures gathered to revisit a well-known study of
-        Maine's dependence on lobster, "the gilded trap": costs, the towns most exposed, housing, working waterfronts,
-        tourism, markets, loans and the people who fish.</p></div>
       <div><h3>The Gulf of Maine's water</h3><p>Sea temperature, sea level, weather and storms, and monthly readings of
         temperature, saltiness and plankton from ocean buoys, 30 coastal and offshore stations, and Bigelow's own
         measurements in the Damariscotta River.</p></div>
@@ -479,6 +495,9 @@
       b.textContent = "Copied"; setTimeout(() => (b.textContent = "Copy"), 1800);
     });
   });
+</script>
+<script>
+  document.querySelectorAll('a[href="#sources"]').forEach(a => a.addEventListener('click', () => { document.getElementById('sources').open = true; }));
 </script>
 </body>
 </html>
